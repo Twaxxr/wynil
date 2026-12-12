@@ -12,7 +12,8 @@ public sealed record MediaTrack(
     TimeSpan Duration,
     bool CanPlayPause,
     bool CanSkipNext,
-    bool CanSkipPrevious)
+    bool CanSkipPrevious,
+    bool CanSeek = false)
 {
     public static MediaTrack Empty { get; } = new(
         "Play something to begin", string.Empty, string.Empty, string.Empty,

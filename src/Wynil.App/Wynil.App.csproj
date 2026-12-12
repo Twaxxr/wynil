@@ -8,6 +8,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>..\..\assets\logo.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WinForms only supplies the tray icon; DPI awareness belongs to the WPF manifest. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,12 +21,16 @@
     <ProjectReference Include="..\Wynil.Wallpaper\Wynil.Wallpaper.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Windows Forms has a type of the same name. -->
+    <Using Include="Wynil.Core.Runtime.Shortcut" Alias="Shortcut" />
+  </ItemGroup>
+  <ItemGroup>
     <None Update="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <Resource Include="..\..\assets\logo.png">
-      <Link>Assets\logo.png</Link>
-    </Resource>
+    <Resource Include="Assets\Thumbs\*" />
+    <Resource Include="..\..\assets\logo-256.png" Link="Assets\logo.png" />
+    <Resource Include="..\..\assets\logo.ico" Link="Assets\logo.ico" />
     <Content Include="..\Wynil.Frontend\dist\**\*">
       <Link>Frontend\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

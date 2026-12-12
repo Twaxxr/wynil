@@ -1,0 +1,20 @@
+<UserControl x:Class="Wynil.App.Views.LayoutPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Wynil.App.Controls">
+    <ScrollViewer Style="{StaticResource Page}">
+        <StackPanel Margin="4,22,4,28">
+            <TextBlock Text="Layout" Style="{StaticResource PageTitle}" />
+            <TextBlock Text="Make room for your desktop icons: shrink the turntable, push it aside or swap it with the sleeve." Style="{StaticResource Muted}" Margin="0,-8,0,8" />
+            <controls:SettingRow Title="Sleeve side">
+                <ListBox Style="{StaticResource Segmented}" ItemsSource="{x:Static controls:Choices.SleeveSides}" SelectedItem="{Binding Options.Scene.Mirrored}" AutomationProperties.Name="Sleeve side" />
+            </controls:SettingRow>
+            <controls:SettingSlider Title="Size" Minimum="0.5" Maximum="1.1" Value="{Binding Options.Scene.SceneScale}" />
+            <controls:SettingSlider Title="Move left or right" Minimum="-20" Maximum="20" Step="1" ValueFormat="{}{0:+0;-0;0} %" Value="{Binding Options.Scene.SceneOffset}" />
+            <TextBlock Text="Shown on the desk" Style="{StaticResource Section}" />
+            <controls:SettingToggle Title="Song and artist" IsChecked="{Binding Options.Scene.ShowSongInformation}" />
+            <controls:SettingToggle Title="Song position" IsChecked="{Binding Options.Scene.ShowPlaybackProgress}" />
+            <controls:SettingToggle Title="Clock and date" Description="Uses the time format of Windows." IsChecked="{Binding Options.Scene.ShowClock}" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -33,4 +33,15 @@ public sealed class MediaSessionSelectorTests
     private static MediaTrack Track(string source, bool playing) => new(
         "Title", "Artist", "Album", source, source, null, playing,
         TimeSpan.Zero, TimeSpan.FromMinutes(3), true, true, true);
+
+    [TestMethod]
+    public void NamesMatchInsideWindowsApplicationIds()
+    {
+        var spotify = new MediaSessionCandidate(Track("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", false), DateTimeOffset.UtcNow);
+        var browser = new MediaSessionCandidate(Track("MSEdge", true), DateTimeOffset.UtcNow);
+
+        Assert.AreSame(spotify, MediaSessionSelector.Select([browser, spotify], " spotify "));
+        Assert.AreSame(spotify, MediaSessionSelector.Select([browser, spotify], null, ["", "edge"]));
+        Assert.IsNull(MediaSessionSelector.Select([browser], null, ["msedge"]));
+    }
 }

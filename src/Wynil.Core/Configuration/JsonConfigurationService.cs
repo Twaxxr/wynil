@@ -16,6 +16,14 @@ public static class JsonConfigurationService
 
     static JsonConfigurationService() => SerializerOptions.Converters.Add(new JsonStringEnumConverter());
 
+    /// <summary>Stable JSON text used to detect whether anything differs from the saved profile.</summary>
+    public static string Snapshot(AppOptions options) => JsonSerializer.Serialize(options, SerializerOptions);
+
+    /// <summary>Restores options from <see cref="Snapshot"/>.</summary>
+    public static AppOptions Parse(string snapshot) => JsonSerializer.Deserialize<AppOptions>(snapshot, SerializerOptions)!;
+
+    public static AppOptions Clone(AppOptions options) => Parse(Snapshot(options));
+
     public static async Task<AppOptions> LoadAsync(string path, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -64,8 +72,16 @@ public static class JsonConfigurationService
     public static Task ExportAsync(string path, AppOptions options, CancellationToken cancellationToken = default) =>
         SaveAsync(path, options, cancellationToken);
 
-    public static Task<AppOptions> ImportAsync(string path, CancellationToken cancellationToken = default) =>
-        LoadAsync(path, cancellationToken);
+    /// <summary>Unlike <see cref="LoadAsync"/>, an unreadable file throws: importing it must not silently reset the profile.</summary>
+    public static async Task<AppOptions> ImportAsync(string path, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        await using var stream = File.OpenRead(path);
+        var options = await JsonSerializer.DeserializeAsync<AppOptions>(stream, SerializerOptions, cancellationToken).ConfigureAwait(false)
+            ?? throw new JsonException("The file does not contain Wynil settings.");
+        MigrateAndNormalize(options);
+        return options;
+    }
 
     public static AppOptions ResetToDefaults()
     {
@@ -76,7 +92,20 @@ public static class JsonConfigurationService
 
     private static void MigrateAndNormalize(AppOptions options)
     {
+        options.General ??= new GeneralOptions();
+        options.Wallpaper ??= new WallpaperOptions();
+        options.Appearance ??= new AppearanceOptions();
+        options.Animation ??= new AnimationOptions();
+        options.Media ??= new MediaOptions();
+        options.Performance ??= new PerformanceOptions();
         options.Scene ??= new WallpaperSettings();
+        options.Interface ??= new InterfaceOptions();
+        options.Schedule ??= new ScheduleOptions();
+        options.History ??= new HistoryOptions();
+        options.Shortcuts ??= [];
+        options.Looks = [.. (options.Looks ?? []).Where(look => look is not null && !string.IsNullOrWhiteSpace(look.Name))];
+        options.Schedule.DayStartsAt = Math.Clamp(options.Schedule.DayStartsAt, 0, 1439);
+        options.Schedule.NightStartsAt = Math.Clamp(options.Schedule.NightStartsAt, 0, 1439);
         if (options.ConfigurationVersion < 2)
         {
             options.Scene.DeskMaterial = ParseDesk(options.Appearance.DeskMaterial);
@@ -99,6 +128,11 @@ public static class JsonConfigurationService
         }
         if (options.ConfigurationVersion < 3)
             options.Scene.AudioReactiveEnabled = options.Animation.AudioReactive;
+        if (options.ConfigurationVersion < 4 && Enum.TryParse<RenderQuality>(options.Animation.Quality, true, out var quality))
+            options.Scene.Quality = quality;
+        options.Media.PreferredSource ??= string.Empty;
+        options.Media.IgnoredApplications ??= [];
+        options.Media.ArtworkCacheMegabytes = Math.Clamp(options.Media.ArtworkCacheMegabytes, 16, 4096);
         _ = WallpaperSettingsValidator.ValidateAndNormalize(options.Scene);
         options.ConfigurationVersion = AppOptions.CurrentConfigurationVersion;
     }

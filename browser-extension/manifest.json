@@ -1,19 +1,25 @@
 {
   "manifest_version": 3,
   "name": "Wynil Local Media Bridge",
-  "version": "1.0.0",
-  "description": "Sends media metadata to the local Wynil companion only.",
+  "version": "2.0.0",
+  "description": "Sends media metadata to the local Wynil companion only, and lets Wynil control the playing tab.",
+  "minimum_chrome_version": "116",
   "permissions": ["storage"],
   "host_permissions": ["http://127.0.0.1/*", "ws://127.0.0.1/*"],
   "background": { "service_worker": "service-worker.js" },
-  "options_page": "options.html",
-  "content_scripts": [{
-    "matches": ["https://*/*", "http://*/*"],
-    "js": ["content-script.js"],
-    "run_at": "document_start"
-  }],
-  "web_accessible_resources": [{
-    "resources": ["page-script.js"],
-    "matches": ["https://*/*", "http://*/*"]
-  }]
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "action": { "default_title": "Wynil bridge" },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*", "http://*/*"],
+      "js": ["page-script.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://*/*", "http://*/*"],
+      "js": ["content-script.js"],
+      "run_at": "document_start"
+    }
+  ]
 }

@@ -1,0 +1,33 @@
+<UserControl x:Class="Wynil.App.Controls.PlayerBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Wynil.App.Controls"
+             Focusable="False">
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <StackPanel VerticalAlignment="Center" Margin="0,0,20,0">
+            <TextBlock Text="{Binding DisplayTitle}" ToolTip="{Binding DisplayTitle}" FontFamily="{StaticResource PanelFont}" FontSize="25" TextTrimming="CharacterEllipsis" />
+            <TextBlock FontSize="14" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"><Run Text="{Binding DisplayArtist, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding DisplaySource, Mode=OneWay}" /></TextBlock>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Style="{StaticResource IconButton}" Content="&#xE892;" Command="{Binding PreviousCommand}" IsEnabled="{Binding CurrentTrack.CanSkipPrevious}" ToolTip="Previous song" AutomationProperties.Name="Previous song" />
+            <Button Style="{StaticResource PlayButton}" Content="{Binding PlaybackIcon}" Command="{Binding TogglePlaybackCommand}" IsEnabled="{Binding CurrentTrack.CanPlayPause}" Margin="10,0" ToolTip="{Binding PlaybackText}" AutomationProperties.Name="{Binding PlaybackText}" />
+            <Button Style="{StaticResource IconButton}" Content="&#xE893;" Command="{Binding NextCommand}" IsEnabled="{Binding CurrentTrack.CanSkipNext}" ToolTip="Next song" AutomationProperties.Name="Next song" />
+        </StackPanel>
+        <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,14,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding PositionText}" Style="{StaticResource Figure}" MinWidth="38" VerticalAlignment="Center" />
+            <Slider Grid.Column="1" Style="{StaticResource ProgressSlider}" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds, Mode=OneWay}" IsEnabled="{Binding CurrentTrack.CanSeek}" IsMoveToPointEnabled="True"
+                    PreviewMouseLeftButtonDown="Progress_MouseDown" PreviewMouseLeftButtonUp="Progress_MouseUp" LostMouseCapture="Progress_LostMouseCapture" PreviewKeyDown="Progress_KeyDown" AutomationProperties.Name="Song position" />
+            <TextBlock Grid.Column="2" Text="{Binding DurationText}" Style="{StaticResource Figure}" MinWidth="38" TextAlignment="Right" VerticalAlignment="Center" />
+            <Button x:Name="SleepButton" Grid.Column="3" Style="{StaticResource QuietButton}" Margin="14,0,0,0" Click="Sleep_Click" ToolTip="Pause the music after a while" AutomationProperties.Name="Sleep timer">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE708;" Style="{StaticResource Icon}" />
+                    <TextBlock Text="{Binding SleepText}" Foreground="{DynamicResource AccentTextBrush}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding SleepTimerActive, Converter={StaticResource Visible}}" />
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="4" Style="{StaticResource IconButton}" Content="&#xEE47;" Command="{Binding ToggleMiniPlayerCommand}" ToolTip="Mini player" AutomationProperties.Name="Mini player" />
+        </Grid>
+    </Grid>
+</UserControl>

@@ -4,6 +4,8 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <!-- First on purpose: ThemeManager replaces it. -->
+                <ResourceDictionary Source="Themes/Dark.xaml" />
                 <ResourceDictionary Source="Themes/WynilTheme.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

@@ -1,0 +1,48 @@
+<UserControl x:Class="Wynil.App.Views.AppPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Wynil.App.Controls">
+    <ScrollViewer Style="{StaticResource Page}">
+        <StackPanel Margin="4,22,4,28">
+            <TextBlock Text="App" Style="{StaticResource PageTitle}" />
+            <controls:SettingRow Title="Theme" Description="Auto follows Windows."><ListBox Style="{StaticResource Segmented}" ItemsSource="{x:Static controls:Choices.Themes}" SelectedItem="{Binding Options.Interface.Theme}" AutomationProperties.Name="Theme" /></controls:SettingRow>
+            <controls:SettingToggle Title="Accent from the cover" Description="Buttons and lamps take the main colour of the album." IsChecked="{Binding Options.Interface.AccentFromCover}" />
+            <controls:SettingToggle Title="Start with Windows" Description="Wynil starts in the tray when you sign in." IsChecked="{Binding Options.General.StartWithWindows}" />
+            <controls:SettingToggle Title="Keep running in the tray" Description="When off, closing this window also ends the wallpaper." IsChecked="{Binding Options.General.MinimizeToTray}" />
+
+            <TextBlock Text="Shortcuts" Style="{StaticResource Section}" />
+            <TextBlock Text="They work in every program. Click one and press the keys; Delete removes it." Style="{StaticResource Muted}" Margin="0,-4,0,4" />
+            <controls:RowList ItemsSource="{Binding Shortcuts}">
+                <controls:RowList.ItemTemplate>
+                    <DataTemplate>
+                        <controls:SettingRow Title="{Binding Title}" Description="{Binding Problem}">
+                            <controls:ShortcutBox Keys="{Binding Keys}" IsRecording="{Binding DataContext.RecordingShortcut, RelativeSource={RelativeSource AncestorType=ItemsControl}, Mode=OneWayToSource}" AutomationProperties.Name="{Binding Title}" />
+                        </controls:SettingRow>
+                    </DataTemplate>
+                </controls:RowList.ItemTemplate>
+            </controls:RowList>
+
+            <TextBlock Text="Settings file" Style="{StaticResource Section}" />
+            <WrapPanel>
+                <Button Content="Export…" Command="{Binding ExportSettingsCommand}" Margin="0,0,8,8" />
+                <Button Content="Import…" Command="{Binding ImportSettingsCommand}" Margin="0,0,8,8" />
+                <Button Content="Reset the wallpaper" Command="{Binding ResetSettingsCommand}" Margin="0,0,8,8" />
+            </WrapPanel>
+
+            <TextBlock Text="If something is wrong" Style="{StaticResource Section}" />
+            <controls:SettingRow Title="Version"><TextBlock Text="{Binding ApplicationVersion}" Style="{StaticResource Figure}" /></controls:SettingRow>
+            <controls:SettingRow Title="Windows"><TextBlock Text="{Binding WindowsVersion}" Style="{StaticResource Figure}" /></controls:SettingRow>
+            <controls:SettingRow Title="Wallpaper"><TextBlock Text="{Binding WallpaperStatus}" Style="{StaticResource Figure}" /></controls:SettingRow>
+            <controls:SettingRow Title="Memory"><TextBlock Text="{Binding MemoryUsage}" Style="{StaticResource Figure}" /></controls:SettingRow>
+            <controls:SettingRow Title="Player" Description="{Binding ActiveSessionDescription}" />
+            <controls:SettingRow Title="Last message from a player"><TextBlock Text="{Binding LastMediaChangeText}" Style="{StaticResource Figure}" /></controls:SettingRow>
+            <controls:SettingRow Title="Last error" Description="{Binding LastError}" />
+            <controls:SettingRow Title="Settings are stored in" Description="{Binding SettingsFilePath}" />
+            <WrapPanel Margin="0,14,0,0">
+                <Button Content="Restart the wallpaper" Command="{Binding RestartWallpaperCommand}" Margin="0,0,8,8" />
+                <Button Content="Show a sample song" Command="{Binding TestSampleSongCommand}" Margin="0,0,8,8" />
+                <Button Content="Open logs" Command="{Binding OpenLogsCommand}" Margin="0,0,8,8" />
+            </WrapPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

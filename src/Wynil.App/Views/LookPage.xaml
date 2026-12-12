@@ -1,0 +1,78 @@
+<UserControl x:Class="Wynil.App.Views.LookPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Wynil.App.Controls">
+    <ScrollViewer Style="{StaticResource Page}">
+        <StackPanel Margin="4,22,4,28">
+            <TextBlock Text="Look" Style="{StaticResource PageTitle}" />
+
+            <ItemsControl ItemsSource="{Binding Looks}" Focusable="False">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" Margin="-4,0,-6,0" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid x:Name="Cell" Margin="0,0,6,10">
+                            <Button Command="{Binding DataContext.ApplyLookCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name}" Height="Auto" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <StackPanel Background="Transparent">
+                                            <Border x:Name="Ring" BorderThickness="2" BorderBrush="Transparent" CornerRadius="6" Padding="2"><ContentPresenter Content="{Binding Look}" ContentTemplate="{StaticResource LookThumbnail}" /></Border>
+                                            <TextBlock x:Name="Caption" Text="{Binding Name}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+                                        </StackPanel>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource ControlBrush}" /><Setter TargetName="Caption" Property="Foreground" Value="{DynamicResource TextBrush}" /></Trigger>
+                                            <DataTrigger Binding="{Binding IsCurrent}" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" /><Setter TargetName="Caption" Property="Foreground" Value="{DynamicResource TextBrush}" /></DataTrigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource TextBrush}" /></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                            <Button x:Name="Delete" Style="{StaticResource IconButton}" Content="&#xE74D;" Background="{DynamicResource RaisedBrush}" Width="28" Height="28" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0" Opacity="0" ToolTip="Delete this look" AutomationProperties.Name="{Binding Name, StringFormat=Delete {0}}"
+                                    Command="{Binding DataContext.DeleteLookCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Visibility="{Binding IsOwn, Converter={StaticResource Visible}}" />
+                        </Grid>
+                        <DataTemplate.Triggers>
+                            <Trigger SourceName="Cell" Property="IsMouseOver" Value="True"><Setter TargetName="Delete" Property="Opacity" Value="1" /></Trigger>
+                            <Trigger SourceName="Delete" Property="IsKeyboardFocused" Value="True"><Setter TargetName="Delete" Property="Opacity" Value="1" /></Trigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <DockPanel Margin="0,6,0,0">
+                <Button DockPanel.Dock="Left" Command="{Binding SurpriseCommand}" Margin="0,0,8,0" AutomationProperties.Name="Surprise me"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B1;" Style="{StaticResource Icon}" Margin="0,0,8,0" /><TextBlock Text="Surprise me" /></StackPanel></Button>
+                <Button DockPanel.Dock="Right" Command="{Binding SaveLookCommand}" Content="Save" Margin="8,0,0,0" Visibility="{Binding NamingLook, Converter={StaticResource Visible}}" AutomationProperties.Name="Save look" />
+                <Grid>
+                    <Button Command="{Binding SaveLookCommand}" Content="Save this look…" HorizontalAlignment="Left">
+                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource BaseButton}"><Style.Triggers><DataTrigger Binding="{Binding NamingLook}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                    </Button>
+                    <TextBox Text="{Binding NewLookName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" Visibility="{Binding NamingLook, Converter={StaticResource Visible}}" AutomationProperties.Name="Name of the look" ToolTip="Name of the look">
+                        <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SaveLookCommand}" /></TextBox.InputBindings>
+                    </TextBox>
+                </Grid>
+            </DockPanel>
+
+            <TextBlock Text="Desk" Style="{StaticResource Section}" />
+            <ListBox Style="{StaticResource Swatches}" ItemsSource="{x:Static controls:Choices.Desks}" SelectedItem="{Binding Desk}" ItemTemplate="{StaticResource SurfaceSwatch}" AutomationProperties.Name="Desk" />
+            <Button Content="Choose another image…" Command="{Binding ChooseDeskImageCommand}" HorizontalAlignment="Left" Visibility="{Binding HasCustomDesk, Converter={StaticResource Visible}}" />
+
+            <TextBlock Text="Turntable" Style="{StaticResource Section}" />
+            <ListBox Style="{StaticResource Swatches}" ItemsSource="{x:Static controls:Choices.Decks}" SelectedItem="{Binding Options.Scene.DeckFinish}" ItemTemplate="{StaticResource SurfaceSwatch}" AutomationProperties.Name="Turntable">
+                <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="5" Margin="-4,0,-6,0" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+            </ListBox>
+
+            <TextBlock Text="Record" Style="{StaticResource Section}" />
+            <ListBox Style="{StaticResource Swatches}" ItemContainerStyle="{StaticResource RoundSwatchItem}" ItemsSource="{x:Static controls:Choices.Vinyls}" SelectedItem="{Binding Options.Scene.VinylStyle}" ItemTemplate="{StaticResource VinylSwatch}" AutomationProperties.Name="Record">
+                <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="7" Margin="-4,0" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+            </ListBox>
+
+            <TextBlock Text="Sleeve" Style="{StaticResource Section}" />
+            <ListBox Style="{StaticResource Swatches}" ItemsSource="{x:Static controls:Choices.Sleeves}" SelectedItem="{Binding Options.Scene.AlbumSleeveStyle}" ItemTemplate="{StaticResource SleeveSwatch}" AutomationProperties.Name="Sleeve">
+                <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="5" Margin="-4,0,-6,0" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+            </ListBox>
+
+            <TextBlock Text="Light" Style="{StaticResource Section}" />
+            <ListBox Style="{StaticResource Segmented}" ItemsSource="{x:Static controls:Choices.Lights}" SelectedItem="{Binding Options.Scene.LightMood}" AutomationProperties.Name="Light" Margin="0,0,0,6" />
+            <controls:SettingSlider Title="Glow from the cover" HasSwitch="True" IsOn="{Binding Options.Scene.ArtworkAmbientLightingEnabled}" Value="{Binding Options.Scene.AmbientLightingIntensity}" />
+            <controls:SettingSlider Title="Film grain" HasSwitch="True" IsOn="{Binding Options.Scene.FilmGrainEnabled}" Value="{Binding Options.Scene.FilmGrainIntensity}" />
+            <controls:SettingSlider Title="Dust in the light" HasSwitch="True" IsOn="{Binding Options.Scene.DustParticlesEnabled}" Value="{Binding Options.Scene.DustIntensity}" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

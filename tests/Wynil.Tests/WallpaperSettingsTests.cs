@@ -31,7 +31,7 @@ public sealed class WallpaperSettingsTests
         {
             await File.WriteAllTextAsync(path, """{"configurationVersion":2,"animation":{"audioReactive":true}}""");
             var options = await JsonConfigurationService.LoadAsync(path);
-            Assert.AreEqual(3, options.ConfigurationVersion);
+            Assert.AreEqual(AppOptions.CurrentConfigurationVersion, options.ConfigurationVersion);
             Assert.IsTrue(options.Scene.AudioReactiveEnabled);
         }
         finally { File.Delete(path); }
@@ -84,12 +84,65 @@ public sealed class WallpaperSettingsTests
     }
 
     [TestMethod]
-    public void BuiltInThemePresetUpdatesMultipleRendererSettings()
+    public async Task SettingsFromVersionFourKeepTheirSceneAndGainTheNewOptions()
     {
-        var settings = new WallpaperSettings();
-        Assert.IsTrue(ThemePresetCatalog.TryApply("Luxury Marble", settings));
-        Assert.AreEqual(DeskMaterial.DarkMarble, settings.DeskMaterial);
-        Assert.AreEqual(AlbumSleeveStyle.BlackLuxury, settings.AlbumSleeveStyle);
-        Assert.IsTrue(settings.ArtworkAmbientLightingEnabled);
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, """
+                {"configurationVersion":4,"scene":{"deskMaterial":"LightMarble","targetFps":30},"looks":[null,{"name":""},{"name":"Mine","vinyl":"Amber"}],
+                 "schedule":{"dayStartsAt":-5},"shortcuts":{"PlayPause":"Ctrl+Alt+P"}}
+                """);
+            var options = await JsonConfigurationService.LoadAsync(path);
+            Assert.AreEqual(AppOptions.CurrentConfigurationVersion, options.ConfigurationVersion);
+            Assert.AreEqual(DeskMaterial.LightMarble, options.Scene.DeskMaterial);
+            Assert.AreEqual(DeckFinish.Cream, options.Scene.DeckFinish);
+            Assert.AreEqual(1d, options.Scene.SceneScale);
+            Assert.IsTrue(options.History.Enabled);
+            Assert.AreEqual(0, options.Schedule.DayStartsAt);
+            Assert.AreEqual(VinylStyle.Amber, options.Looks.Single().Vinyl);
+            Assert.AreEqual("Ctrl+Alt+P", options.Shortcuts[ShortcutAction.PlayPause]);
+
+            var copy = JsonConfigurationService.Clone(options);
+            Assert.AreEqual(options.Looks[0], copy.Looks[0]);
+            Assert.AreEqual(JsonConfigurationService.Snapshot(options), JsonConfigurationService.Snapshot(copy));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [TestMethod]
+    public async Task AnimationQualityBecomesRenderQuality()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, """{"configurationVersion":3,"animation":{"quality":"Low"},"media":null}""");
+            var options = await JsonConfigurationService.LoadAsync(path);
+            Assert.AreEqual(RenderQuality.Low, options.Scene.Quality);
+            Assert.IsNotNull(options.Media);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [TestMethod]
+    public void SnapshotSeesEveryEditAndItsReversal()
+    {
+        var options = JsonConfigurationService.ResetToDefaults();
+        var saved = JsonConfigurationService.Snapshot(options);
+        options.Media.IgnoredApplications = ["Discord"];
+        Assert.AreNotEqual(saved, JsonConfigurationService.Snapshot(options));
+        Assert.AreEqual(saved, JsonConfigurationService.Snapshot(JsonConfigurationService.Parse(saved)));
+    }
+
+    [TestMethod]
+    public async Task ImportingAnUnreadableFileFailsInsteadOfResetting()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, "{broken");
+            await Assert.ThrowsAsync<JsonException>(() => JsonConfigurationService.ImportAsync(path));
+        }
+        finally { File.Delete(path); }
     }
 }

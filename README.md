@@ -1,98 +1,94 @@
 # Wynil
 
-Wynil is an original Windows 10/11 live wallpaper that turns the current Windows media session into a cinematic top-down turntable scene. It uses C#/.NET 8, WPF, Windows GSMTC, WebView2, TypeScript, and Vite. Basic Spotify, browser, YouTube, Apple Music, SoundCloud, and other compatible playback detection requires no service-specific login.
+A live wallpaper for Windows 10 and 11 that turns whatever is playing into a turntable on your desk. It reads the Windows media session, so Spotify, browsers, YouTube, Apple Music, SoundCloud and other players work without signing in anywhere.
 
-![Wynil settings application](docs/screenshot.png)
+![The turntable scene](docs/scene.webp)
+
+![The Wynil window](docs/screenshot.webp)
 
 ## Features
 
-- Event-driven `GlobalSystemMediaTransportControlsSessionManager` detection and deterministic active-session selection
-- Title, artist, album, source, playback state, timeline, capabilities, and session artwork
-- Original responsive wooden-desk scene with animated 33⅓ RPM vinyl, tonearm, sleeve transitions, center label, reflections, grain, and parallax
-- Native WorkerW wallpaper windows for every connected monitor with click-through desktop interaction
-- Hold **Alt** to temporarily expose playback controls over the turntable
-- Play/pause, previous, and next commands routed back to the active Windows media session
-- Modern settings window, JSON configuration, system tray lifecycle, and optional startup registration
-- Deduplicated artwork cache, expiration/size trimming support, and palette/contrast extraction
-- Authenticated loopback browser fallback with strict message validation and payload limits
-- Optional NAudio WASAPI loopback level analysis; no audio is stored or transmitted
-- Opt-in audio-reactive visuals that subtly drive vinyl wobble, ambient lighting, dust, and tonearm movement
-- Lively Wallpaper export using the same production frontend and authenticated local companion
-- Self-contained x64 release and Inno Setup installer with conditional WebView2 installation
-- Developer simulation mode and automated coverage for configuration, session selection, layout, messages, palettes, and state transitions
+**The scene**
 
-## Architecture
+- A record at 33⅓ RPM, with a tonearm that follows the position in the song and lifts when music pauses
+- Cover, title, artist, album and progress on the sleeve; the cover's colours light the desk
+- Eight ready-made looks, your own saved ones, or a random combination
+- Seven desks or your own image, five turntable finishes, seven vinyl colours, eight sleeve styles, and daylight, golden hour or a desk lamp
+- Move, shrink or mirror the scene to keep desktop icons clear; add a clock and the date
+- Optional audio-reactive light, tonearm and spectrum around the platter
 
-```text
-Windows media sessions ─┐
-                       ├─ Wynil.Media ── immutable MediaTrack snapshots
-Browser extension ─────┘                            │
-                                                   ▼
-WPF settings/tray ── Wynil.App ── Wynil.Wallpaper
-                                                   │ typed JSON
-                                                   ▼
-                                      WebView2 / Lively TypeScript scene
-```
+**On the desktop**
 
-- `Wynil.Core`: dependency-free models, configuration, MVVM, palette, and monitor calculations
-- `Wynil.Media`: GSMTC, session selection, artwork cache, browser server, simulation, and loopback analysis
-- `Wynil.Wallpaper`: WebView2 bridge, WorkerW integration, per-monitor windows, and interaction hotkey
-- `Wynil.Settings`: startup registration and settings boundaries
-- `Wynil.App`: WPF composition root, settings UI, tray, and safe shutdown
-- `Wynil.Frontend`: responsive Vite/TypeScript scene
+- Sits behind the icons on every display, on one of them, or spanned across all
+- Hold **Alt** over the wallpaper for playback controls; Alt-click the progress bar to seek
+- Pauses only the display covered by a fullscreen app, and optionally on battery or on the lock screen
+- Changes the look in the morning and in the evening, if you want
+- Recovers by itself when Explorer restarts or displays change
 
-## Run and install
+**Players**
 
-The compiled setup is at `artifacts/installer/Wynil-Setup-1.0.0.exe`. It offers optional desktop/startup shortcuts, includes a self-contained .NET runtime, and runs the official WebView2 Evergreen bootstrapper only when WebView2 is missing.
+- Follows the player that is actually playing; every detected one can be preferred or ignored
+- Browser extension for pages that tell Windows little or nothing
+- Lively Wallpaper package that shows the same scene
 
-For development:
+**The app**
+
+- Live preview next to every setting. Changes apply at once, save themselves and can be undone with **Ctrl+Z**
+- Dark and light theme, with the accent taken from the album cover
+- Mini player that stays on top of other windows, and a sleep timer
+- Listening history with a weekly summary, kept only on this PC and easy to turn off
+- Global shortcuts for playback, the wallpaper, looks and the mini player
+
+## Install
+
+Build the installer as described below, then run `artifacts/installer/Wynil-Setup-<version>.exe`. It contains the .NET runtime and installs Microsoft WebView2 only when it is missing. The installer is not code-signed, so SmartScreen may warn.
+
+## Develop
+
+Requires the .NET 8 SDK and Node.js 24.
 
 ```powershell
-npm install --prefix src/Wynil.Frontend
+npm ci --prefix src/Wynil.Frontend
 npm run build --prefix src/Wynil.Frontend
-dotnet build Wynil.sln -c Release
-dotnet test Wynil.sln -c Release --no-build
 dotnet run --project src/Wynil.App/Wynil.App.csproj
 ```
 
-Build every release artifact:
+Build the frontend first: the app copies its output.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Configuration Release -Installer
-```
+| Command | Purpose |
+| --- | --- |
+| `npm run dev --prefix src/Wynil.Frontend` | The scene alone, at `/?demo` with made-up songs |
+| `npm test --prefix src/Wynil.Frontend` | Frontend tests |
+| `dotnet test Wynil.sln` | Application tests |
+| `scripts/build.ps1` | Tests, release build and the Lively package |
+| `scripts/build.ps1 -Installer` | The same, plus the installer (needs Inno Setup 6) |
 
-The temporary product name and default behavior live in `src/Wynil.App/appsettings.json`. Per-user changes are written atomically to `%LocalAppData%\Wynil\settings.json`.
+Set `DeveloperSimulationMode` to `true` in the settings file to run with made-up songs, and the environment variable `WYNIL_DATA_DIR` to keep a test profile apart from your own. Keep the checkout in a short path: WebView2 cannot load files whose full path is longer than 260 characters.
 
-## Browser fallback
+Settings, history, logs, covers and the bridge token live in `%LocalAppData%\Wynil`. Defaults for a new profile are in `src/Wynil.App/appsettings.json`. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the parts fit together.
 
-1. Run the desktop companion once. It creates `%LocalAppData%\Wynil\browser-token.txt` with a random 256-bit token.
-2. Open the browser extension manager, enable developer mode, and load `browser-extension` as an unpacked extension.
-3. Open the extension options and paste the token.
+## Browser extension
 
-The server binds only to `127.0.0.1:17842`, compares tokens in constant time, accepts text metadata only, sanitizes control characters, limits messages to 6 MiB, and never executes received markup or script.
+1. In Wynil, open **Players**, turn on **Local connection** if needed, and choose **Copy** next to **Browser token**.
+2. In the browser's extension page, turn on developer mode and load the `browser-extension` folder.
+3. Open the extension's options and paste the token.
+
+The extension talks only to `127.0.0.1:17842`. The bridge requires the token, limits message size, checks that covers really are images and never runs anything it receives.
 
 ## Lively Wallpaper
 
-Run the release build, then execute `lively-package/configure-lively.ps1`. Import the `lively-package` folder into Lively and keep the Wynil companion running. The helper adds the current account's random viewer token to the local package metadata.
+Run `lively-package/configure-lively.ps1` after starting Wynil once, then import the `lively-package` folder into Lively and keep Wynil running. The script writes the token to `wynil-token.js`. Do not share that file.
 
 ## Troubleshooting
 
-- **No song appears:** verify the application exposes a media entry in Windows quick settings. Otherwise install the optional browser bridge.
-- **Wallpaper does not appear:** restart Windows Explorer, pause/resume from the tray, and confirm WebView2 Runtime is installed.
-- **Desktop icons stop accepting clicks:** release Alt. Stopping the wallpaper from the tray closes all child windows and restores Explorer ownership.
-- **Browser bridge cannot connect:** keep Wynil running, verify port 17842 is free, and recopy the current token into extension options.
-- **Artwork is missing:** the publishing application did not provide a thumbnail. Wynil intentionally does not scrape unofficial artwork sites.
-- **High GPU usage:** choose 30 FPS, low-power mode, reduce motion, and disable dust/parallax in settings.
+- **No song appears:** check that the player shows up in the Windows media flyout. If it does not, use the browser extension.
+- **No wallpaper:** stop and start it from the tray. The end of the **App** page and the log in `%LocalAppData%\Wynil\Logs` say why it failed.
+- **It is paused:** hold the mouse over the wallpaper button to see why. **Resume wallpaper** appears at the top of the window and in the tray menu when Wynil waits for you.
+- **No cover:** the player did not provide one. Wynil does not look for covers online.
+- **High GPU use:** choose 30 frames per second, a lower quality or low-power mode under **Motion**.
 
-## Known Windows limitations
-
-- WorkerW is an undocumented Explorer implementation detail and can change in a Windows update. The host rediscovers it each time wallpaper mode starts.
-- GSMTC metadata and controls are supplied by the source application; artwork, album, seeking, previous, or next can be unavailable.
-- DRM media, elevated applications, private sessions, and legacy players may not publish metadata or loopback samples.
-- Mixed-DPI coordinates are normalized through native monitor bounds, but Explorer restarts and display-topology changes require restarting wallpaper mode.
-- The authenticated Lively token is specific to one Windows account and should not be shared with a package distributed to another computer.
-- The generated installer is not code-signed. Windows SmartScreen may warn until a trusted signing certificate is applied.
+More in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
 ## Privacy
 
-Media metadata and cached artwork remain on the computer. Audio-reactive mode samples loopback levels in memory and does not record audio. No analytics, cloud API, artwork scraping, or external listening port is used.
+Song details, covers and the listening history stay on the computer. The history holds the last 500 songs in `history.json`; turn it off or clear it under **History**. Audio-reactive mode measures sound levels in memory and records nothing. There are no analytics, cloud services or ports open to the network.

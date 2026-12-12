@@ -1,0 +1,35 @@
+<UserControl x:Class="Wynil.App.Views.PlayersPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Wynil.App.Controls">
+    <ScrollViewer Style="{StaticResource Page}">
+        <StackPanel Margin="4,22,4,28">
+            <TextBlock Text="Players" Style="{StaticResource PageTitle}" />
+            <TextBlock Text="Wynil follows whatever is playing. Prefer one player to keep it on the turntable, or ignore the ones that are not music." Style="{StaticResource Muted}" Margin="0,-8,0,8" />
+            <TextBlock Text="No player is running. Start a song and it will show up here.">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Setter Property="Margin" Value="0,14" /><Style.Triggers><DataTrigger Binding="{Binding HasPlayers}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <controls:RowList ItemsSource="{Binding Players}">
+                <controls:RowList.ItemTemplate>
+                    <DataTemplate>
+                        <controls:SettingRow Title="{Binding Name}" Description="{Binding Detail}">
+                            <ListBox Style="{StaticResource Segmented}" ItemsSource="{x:Static controls:Choices.PlayerRules}" SelectedItem="{Binding Rule}" AutomationProperties.Name="{Binding Name}" />
+                        </controls:SettingRow>
+                    </DataTemplate>
+                </controls:RowList.ItemTemplate>
+            </controls:RowList>
+
+            <TextBlock Text="Browser and Lively" Style="{StaticResource Section}" />
+            <controls:SettingToggle Title="Local connection" Description="Needed by the Wynil browser extension and the Lively package. Changes apply when Wynil starts again." IsChecked="{Binding Options.Media.BrowserFallbackEnabled}" />
+            <controls:SettingRow Title="Browser token" Description="{Binding BrowserExtensionStatus}">
+                <Button Content="Copy" Command="{Binding CopyBrowserTokenCommand}" AutomationProperties.Name="Copy browser token" ToolTip="Paste it in the options of the Wynil extension" />
+            </controls:SettingRow>
+
+            <TextBlock Text="Saved covers" Style="{StaticResource Section}" />
+            <controls:SettingRow Title="Use at most (MB)" Description="Old covers are removed automatically."><TextBox Width="76" TextAlignment="Right" Text="{Binding Options.Media.ArtworkCacheMegabytes, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Space for covers in megabytes" /></controls:SettingRow>
+            <Button Content="Delete saved covers" Command="{Binding ClearArtworkCacheCommand}" HorizontalAlignment="Left" Margin="0,14,0,0" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

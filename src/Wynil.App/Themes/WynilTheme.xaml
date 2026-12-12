@@ -1,13 +1,16 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:Wynil.App.Controls">
     <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="Colors.xaml" />
         <ResourceDictionary Source="Typography.xaml" />
         <ResourceDictionary Source="Buttons.xaml" />
-        <ResourceDictionary Source="Cards.xaml" />
         <ResourceDictionary Source="Inputs.xaml" />
-        <ResourceDictionary Source="Tabs.xaml" />
+        <ResourceDictionary Source="Pickers.xaml" />
+        <ResourceDictionary Source="Navigation.xaml" />
         <ResourceDictionary Source="Scrollbars.xaml" />
     </ResourceDictionary.MergedDictionaries>
-    <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+    <controls:InverseBooleanConverter x:Key="Not" />
+    <controls:CoverImageConverter x:Key="Cover" />
+    <controls:TimeConverter x:Key="Time" />
+    <BooleanToVisibilityConverter x:Key="Visible" />
 </ResourceDictionary>

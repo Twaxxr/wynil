@@ -5,44 +5,74 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
     <title>Wynil Wallpaper</title>
-    <script type="module" crossorigin src="./assets/index-DN-4mSNa.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DtxVTisv.css">
+    <script type="module" crossorigin src="./assets/index-CSGfKCAu.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DNj2i1tY.css">
   </head>
   <body>
     <main id="scene" class="scene idle">
       <div class="window-light" aria-hidden="true"></div>
-      <div class="grain" aria-hidden="true"></div>
+      <div class="stage">
+      <section class="deck" aria-label="Turntable">
+        <div class="platter"></div>
+        <canvas id="rim" class="rim" aria-hidden="true"></canvas>
+        <div id="disc" class="disc">
+          <div id="record" class="record">
+            <div id="label" class="label fallback"><img class="logo-mark" src="./logo.webp" alt="" /></div>
+          </div>
+          <div class="record-sheen"></div>
+        </div>
+        <div class="spindle"></div>
+        <div class="tonearm-base"></div>
+        <div id="arm-shadow" class="tonearm tonearm-shadow" aria-hidden="true">
+          <svg viewBox="0 0 1160 1000"><path d="M1096 168h-60v8L470 173l-46-4v22l46 2 566-9v8h60z" /></svg>
+        </div>
+        <div id="arm" class="tonearm" aria-hidden="true">
+          <svg viewBox="0 0 1160 1000">
+            <defs>
+              <linearGradient id="tube" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdfcf8" /><stop offset=".45" stop-color="#a9a8a2" /><stop offset="1" stop-color="#55544f" /></linearGradient>
+              <linearGradient id="weight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f7071" /><stop offset=".3" stop-color="#2c2d2e" /><stop offset="1" stop-color="#0d0e0e" /></linearGradient>
+              <radialGradient id="pivot" cx=".4" cy=".32"><stop offset="0" stop-color="#f4f2ec" /><stop offset=".6" stop-color="#8d8c86" /><stop offset="1" stop-color="#3b3b39" /></radialGradient>
+            </defs>
+            <rect x="1050" y="154" width="54" height="52" rx="6" fill="url(#weight)" />
+            <rect x="1036" y="172" width="20" height="16" fill="url(#tube)" />
+            <path d="M1024 175 480 176v8l544 1z" fill="url(#tube)" />
+            <path d="M486 169 424 163q-10 0-10 9v17q0 8 10 8l62-6z" fill="#1d1e1f" stroke="#5d5e5f" stroke-width="1.5" />
+            <path d="M418 196q-8 14-20 17l2 4q18-3 26-20z" fill="#9b9a94" />
+            <circle cx="424" cy="180" r="3" fill="var(--accent-live)" />
+            <circle cx="1024" cy="180" r="30" fill="url(#pivot)" stroke="#3a3a38" stroke-width="2" />
+            <circle cx="1024" cy="180" r="9" fill="#2a2b2b" />
+          </svg>
+        </div>
+        <div class="power-led"></div>
+        <div class="speed-knob"></div>
+        <div class="brand">WYNIL · 33</div>
+        <nav id="controls" class="controls" aria-label="Playback controls">
+          <button type="button" data-command="previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM19 5v14L9.5 12z" /></svg></button>
+          <button type="button" data-command="toggle" class="primary" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path class="icon-play" d="M7 4.5v15L19.5 12z" /><path class="icon-pause" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z" /></svg></button>
+          <button type="button" data-command="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M15.500 5H18v14h-2.500zM5 5v14l9.500-7z" /></svg></button>
+        </nav>
+      </section>
       <section class="sleeve-wrap" aria-label="Current album">
         <div class="sleeve">
-          <div id="cover" class="cover fallback"><img class="logo-mark" src="./logo.png" alt="" /></div>
+          <div id="cover" class="cover fallback"><img class="logo-mark" src="./logo.webp" alt="" /></div>
           <div class="sleeve-copy">
             <p id="source" class="eyebrow">WYNIL</p>
             <h1 id="title">Play something to begin</h1>
             <p id="artist" class="artist">Your music will appear here</p>
             <p id="album" class="album"></p>
+            <div id="timeline" class="timeline" hidden>
+              <span id="elapsed">0:00</span>
+              <div id="seek" class="track"><i id="progress"></i></div>
+              <span id="total">0:00</span>
+            </div>
           </div>
         </div>
       </section>
-      <section class="deck" aria-label="Turntable">
-        <div class="platter">
-          <div id="record" class="record">
-            <div class="record-sheen"></div>
-            <div id="label" class="label fallback"><img class="logo-mark" src="./logo.png" alt="" /></div>
-            <div class="spindle"></div>
-          </div>
-        </div>
-        <div class="tonearm-base"><i></i></div>
-        <div class="tonearm"><div class="headshell"></div></div>
-        <div class="power-led"></div>
-        <div class="speed-knob"></div>
-        <div class="brand">WYNIL · 33</div>
-        <nav id="controls" class="controls" aria-label="Playback controls">
-          <button data-command="previous" aria-label="Previous">‹‹</button>
-          <button data-command="toggle" class="primary" aria-label="Play or pause">▶︎</button>
-          <button data-command="next" aria-label="Next">››</button>
-        </nav>
-      </section>
-      <div id="dust" class="dust" aria-hidden="true"></div>
+      <time id="clock" class="clock" hidden><b id="clock-time"></b><span id="clock-date"></span></time>
+      </div>
+      <div class="mood" aria-hidden="true"></div>
+      <div class="dust" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="grain" aria-hidden="true"></div>
     </main>
   </body>
 </html>

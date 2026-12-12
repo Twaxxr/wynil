@@ -8,3 +8,4 @@ src/Wynil.Frontend/node_modules/
 src/Wynil.Frontend/dist/
 artifacts/
 TestResults/
+lively-package/wynil-token.js

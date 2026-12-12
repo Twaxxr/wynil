@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Wynil.Core;
 
 namespace Wynil.Media;
 
@@ -8,9 +9,7 @@ public sealed class ArtworkCache
 
     public ArtworkCache(string? directory = null)
     {
-        _directory = directory ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Wynil", "Artwork");
+        _directory = directory ?? WynilPaths.Artwork;
         Directory.CreateDirectory(_directory);
     }
 
@@ -49,7 +48,9 @@ public sealed class ArtworkCache
             retained += file.Length;
             if (retained > maximumBytes || DateTime.UtcNow - file.LastWriteTimeUtc > maximumAge)
             {
-                file.Delete();
+                try { file.Delete(); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
         }
     }

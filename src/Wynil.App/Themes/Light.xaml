@@ -1,0 +1,14 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The same panel in champagne aluminium. Accent brushes are set by ThemeManager. -->
+    <SolidColorBrush x:Key="WindowBrush" Color="#DEDACF" />
+    <SolidColorBrush x:Key="PanelBrush" Color="#EDEAE2" />
+    <SolidColorBrush x:Key="RaisedBrush" Color="#FBFAF6" />
+    <SolidColorBrush x:Key="HoverBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="LineBrush" Color="#D0CBBE" />
+    <SolidColorBrush x:Key="ControlBrush" Color="#8B877B" />
+    <SolidColorBrush x:Key="TextBrush" Color="#1F1E1B" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#5F5C53" />
+    <SolidColorBrush x:Key="WellBrush" Color="#D9D5C9" />
+    <SolidColorBrush x:Key="DangerBrush" Color="#A8321F" />
+</ResourceDictionary>

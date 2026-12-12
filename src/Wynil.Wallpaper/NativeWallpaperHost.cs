@@ -1,10 +1,10 @@
-using System.IO;
-using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Win32;
-using Wynil.Core.Models;
 using Wynil.Core.Configuration;
 using Wynil.Core.Logging;
+using Wynil.Core.Models;
+using Wynil.Core.Rendering;
+using Wynil.Core.Runtime;
 using Forms = System.Windows.Forms;
 
 namespace Wynil.Wallpaper;
@@ -12,126 +12,182 @@ namespace Wynil.Wallpaper;
 public sealed class NativeWallpaperHost : IWallpaperHost
 {
     private readonly List<WallpaperWindow> _windows = [];
-    private readonly string _frontendDirectory;
-    private readonly string _artworkDirectory;
-    private readonly DispatcherTimer _hotkeyTimer = new() { Interval = TimeSpan.FromMilliseconds(60) };
-    private readonly DispatcherTimer _healthTimer = new() { Interval = TimeSpan.FromSeconds(20) };
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
+    private readonly SemaphoreSlim _lifecycle = new(1, 1);
+    private readonly RuntimePausePolicy _pausePolicy = new();
+    private readonly DispatcherTimer _inputTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private readonly DispatcherTimer _runtimeTimer = new() { Interval = TimeSpan.FromMilliseconds(750) };
-    private readonly DispatcherTimer _pointerTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
-    private readonly Dictionary<WallpaperWindow, System.Drawing.Rectangle> _bounds = [];
-    private bool _interactionEnabled;
+    private readonly DispatcherTimer _healthTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    private readonly DispatcherTimer _rebuildTimer = new() { Interval = TimeSpan.FromMilliseconds(800) };
     private WallpaperSettings _settings = new();
-    private bool _runtimePaused;
+    private LiveTrack _track = LiveTrack.Empty;
+    private PauseRules _pauseRules = new(true, true, true);
+    private bool _reduceEffectsOnBattery = true;
+    private bool _hardwareAcceleration = true;
+    private bool _sessionLocked;
+    private bool _onBattery;
 
-    public NativeWallpaperHost(string? frontendDirectory = null, string? artworkDirectory = null)
+    public NativeWallpaperHost()
     {
-        _frontendDirectory = frontendDirectory ?? Path.Combine(AppContext.BaseDirectory, "Frontend");
-        _artworkDirectory = artworkDirectory ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wynil", "Artwork");
-        _hotkeyTimer.Tick += OnHotkeyTick;
+        _inputTimer.Tick += OnInputTick;
+        _runtimeTimer.Tick += (_, _) => EvaluateRuntimeState();
         _healthTimer.Tick += OnHealthTick;
-        _runtimeTimer.Tick += OnRuntimeTick;
-        _pointerTimer.Tick += OnPointerTick;
+        _rebuildTimer.Tick += OnRebuildTick;
     }
 
-    public bool IsRunning => _windows.Count > 0;
-    public event EventHandler<string>? CommandReceived;
-
-    public bool InteractionEnabled
-    {
-        get => _interactionEnabled;
-        set
-        {
-            _interactionEnabled = value;
-            foreach (var window in _windows) window.SetInteraction(value);
-        }
-    }
+    public bool IsRunning { get; private set; }
+    public PauseReason PauseReason { get; private set; }
+    public event EventHandler<RendererCommand>? CommandReceived;
+    public event EventHandler? PauseReasonChanged;
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
-        if (IsRunning) return;
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var targets = GetTargetBounds();
-        foreach (var bounds in targets)
+        await _lifecycle.WaitAsync(cancellationToken);
+        try
         {
-            var window = new WallpaperWindow(_frontendDirectory, _artworkDirectory);
-            window.CommandReceived += OnCommandReceived;
-            var attached = false;
-            window.SourceInitialized += (_, _) =>
-            {
-                var handle = new WindowInteropHelper(window).Handle;
-                attached = WorkerWInterop.AttachBehindDesktopIcons(handle, bounds.X, bounds.Y, bounds.Width, bounds.Height);
-            };
-            window.Show();
-            if (!attached)
-            {
-                window.Close();
-                window.Dispose();
-                throw new InvalidOperationException("Windows desktop WorkerW could not be validated. The wallpaper was not shown above desktop icons.");
-            }
-            await window.InitializeAsync();
-            window.SetInteraction(_interactionEnabled);
-            window.SetRuntimePaused(_runtimePaused);
-            _windows.Add(window);
-            _bounds[window] = bounds;
+            if (IsRunning) return;
+            _onBattery = ReadOnBattery();
+            await CreateWindowsAsync(cancellationToken);
+            IsRunning = true;
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            SystemEvents.SessionSwitch += OnSessionSwitch;
+            _inputTimer.Start();
+            _runtimeTimer.Start();
+            _healthTimer.Start();
+            EvaluateRuntimeState();
         }
-        _hotkeyTimer.Start();
-        _healthTimer.Start();
-        _runtimeTimer.Start();
-        _pointerTimer.Start();
-        EvaluateRuntimeState();
-        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
-        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        finally { _lifecycle.Release(); }
     }
 
-    public Task StopAsync(CancellationToken cancellationToken = default)
+    public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        _hotkeyTimer.Stop();
-        _healthTimer.Stop();
-        _runtimeTimer.Stop();
-        _pointerTimer.Stop();
-        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
-        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        await _lifecycle.WaitAsync(cancellationToken);
+        try
+        {
+            if (!IsRunning) return;
+            IsRunning = false;
+            _inputTimer.Stop();
+            _runtimeTimer.Stop();
+            _healthTimer.Stop();
+            _rebuildTimer.Stop();
+            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
+            CloseWindows();
+            SetPauseReason(PauseReason.None);
+        }
+        finally { _lifecycle.Release(); }
+    }
+
+    public void UpdateTrack(MediaTrack track)
+    {
+        _track = new LiveTrack(track);
+        foreach (var window in _windows) window.SetTrack(track);
+    }
+
+    public void UpdateAudio(AudioFrame frame)
+    {
+        foreach (var window in _windows) window.SetAudio(frame);
+    }
+
+    public async Task<bool> UpdateSettingsAsync(AppOptions options, bool requireAcknowledgement = true, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var needsRebuild = _settings.SpanAcrossMonitors != options.Scene.SpanAcrossMonitors ||
+            !string.Equals(_settings.SelectedMonitor, options.Scene.SelectedMonitor, StringComparison.Ordinal) ||
+            _hardwareAcceleration != options.Performance.HardwareAcceleration;
+        _settings = options.Scene.Clone();
+        _hardwareAcceleration = options.Performance.HardwareAcceleration;
+        _reduceEffectsOnBattery = options.Performance.DisableEffectsOnBattery;
+        _pauseRules = new(options.General.PauseWhenLocked, options.General.PauseOnBattery, options.General.ResumeAutomatically);
+        if (!IsRunning) return true;
+        EvaluateRuntimeState();
+        if (!needsRebuild) return await PushSettingsAsync(requireAcknowledgement, cancellationToken);
+        // New windows receive the current settings as soon as their scene loads.
+        await RebuildAsync();
+        return _windows.Count > 0;
+    }
+
+    public void ResumeNow()
+    {
+        _pausePolicy.Resume();
+        EvaluateRuntimeState();
+    }
+
+    private async Task<bool> PushSettingsAsync(bool requireAcknowledgement, CancellationToken cancellationToken = default)
+    {
+        var effective = EffectiveSettings();
+        var results = await Task.WhenAll(_windows.ToArray().Select(window => window.SetSettingsAsync(effective, requireAcknowledgement, cancellationToken)));
+        return Array.TrueForAll(results, accepted => accepted);
+    }
+
+    private WallpaperSettings EffectiveSettings()
+    {
+        var effective = _settings.Clone();
+        if (_onBattery && _reduceEffectsOnBattery) effective.LowPowerMode = true;
+        return effective;
+    }
+
+    private async Task CreateWindowsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            WorkerWInterop.RequestWallpaperLayer();
+            foreach (var bounds in GetTargetBounds())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var foreground = WorkerWInterop.ForegroundWindow;
+                var window = new WallpaperWindow(bounds);
+                _windows.Add(window);
+                window.CommandReceived += OnCommandReceived;
+                window.BrowserLost += OnBrowserLost;
+                var attached = false;
+                window.SourceInitialized += (_, _) => attached = WorkerWInterop.AttachBehindDesktopIcons(window.Handle, bounds);
+                window.Show();
+                if (!attached)
+                    throw new InvalidOperationException("Windows desktop WorkerW could not be validated. The wallpaper was not shown above desktop icons.");
+                // WPF finishes its own layout during Show and can move a window that targets another monitor.
+                _ = WorkerWInterop.Place(window.Handle, bounds);
+                window.SetTrack(_track.Now);
+                _ = await window.SetSettingsAsync(EffectiveSettings(), false, cancellationToken);
+                WorkerWInterop.ReturnForeground(foreground, window.Handle);
+                await window.InitializeAsync(_hardwareAcceleration);
+                WorkerWInterop.ReturnForeground(foreground, window.Handle);
+            }
+        }
+        catch
+        {
+            CloseWindows();
+            throw;
+        }
+    }
+
+    private void CloseWindows()
+    {
         foreach (var window in _windows.ToArray())
         {
             window.CommandReceived -= OnCommandReceived;
-            window.Close();
-            window.Dispose();
+            window.BrowserLost -= OnBrowserLost;
+            if (!window.IsDisposed) window.Close();
         }
         _windows.Clear();
-        _bounds.Clear();
-        return Task.CompletedTask;
     }
 
-    public async Task UpdateTrackAsync(MediaTrack track, CancellationToken cancellationToken = default)
+    /// <summary>Recreates every window in place. On failure the health timer keeps trying, e.g. until Explorer is back.</summary>
+    private async Task RebuildAsync()
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        foreach (var window in _windows) await window.SetTrackAsync(track);
-    }
-
-    public void UpdateAudioLevel(float level)
-    {
-        var normalized = float.IsFinite(level) ? Math.Clamp(level, 0, 1) : 0;
-        foreach (var window in _windows) window.SetAudioLevel(normalized);
-    }
-
-    public async Task<bool> UpdateSettingsAsync(WallpaperSettings settings, bool requireAcknowledgement = true, CancellationToken cancellationToken = default)
-    {
-        var layoutChanged = _settings.SpanAcrossMonitors != settings.SpanAcrossMonitors ||
-            !string.Equals(_settings.SelectedMonitor, settings.SelectedMonitor, StringComparison.Ordinal);
-        _settings = settings.Clone();
-        EvaluateRuntimeState();
-        if (layoutChanged && IsRunning)
+        await _lifecycle.WaitAsync();
+        try
         {
-            await StopAsync(cancellationToken);
-            await StartAsync(cancellationToken);
+            if (!IsRunning) return;
+            CloseWindows();
+            await CreateWindowsAsync(CancellationToken.None);
+            EvaluateRuntimeState();
+            AppLog.Write("wallpaper.rebuilt", new { windows = _windows.Count });
         }
-        var accepted = true;
-        foreach (var window in _windows)
-            accepted &= await window.SetSettingsAsync(settings, requireAcknowledgement, cancellationToken);
-        return accepted;
+        catch (Exception exception) { AppLog.Error("wallpaper.rebuild_failed", exception); }
+        finally { _lifecycle.Release(); }
     }
 
     private System.Drawing.Rectangle[] GetTargetBounds()
@@ -140,77 +196,100 @@ public sealed class NativeWallpaperHost : IWallpaperHost
         var screens = Forms.Screen.AllScreens;
         if (string.Equals(_settings.SelectedMonitor, "Primary monitor", StringComparison.OrdinalIgnoreCase))
             return [screens.First(screen => screen.Primary).Bounds];
-        if (!string.Equals(_settings.SelectedMonitor, "All monitors", StringComparison.OrdinalIgnoreCase))
-        {
-            var selected = screens.FirstOrDefault(screen => string.Equals(screen.DeviceName, _settings.SelectedMonitor, StringComparison.OrdinalIgnoreCase));
-            if (selected is not null) return [selected.Bounds];
-        }
-        return screens.Select(screen => screen.Bounds).ToArray();
+        var selected = screens.FirstOrDefault(screen => string.Equals(screen.DeviceName, _settings.SelectedMonitor, StringComparison.OrdinalIgnoreCase));
+        // An unplugged monitor falls back to all of them, rather than to no wallpaper.
+        return selected is not null ? [selected.Bounds] : [.. screens.Select(screen => screen.Bounds)];
     }
 
-    private void OnCommandReceived(object? sender, string command) => CommandReceived?.Invoke(this, command);
+    private void OnCommandReceived(object? sender, RendererCommand command) => CommandReceived?.Invoke(this, command);
+    private void OnBrowserLost(object? sender, EventArgs e) => ScheduleRebuild();
 
-    private void OnHotkeyTick(object? sender, EventArgs e) => InteractionEnabled = WorkerWInterop.IsAltPressed();
+    private void OnInputTick(object? sender, EventArgs e)
+    {
+        // Always polled, so a click made before Alt was pressed is consumed here and not replayed later.
+        var clicked = WorkerWInterop.ConsumeLeftClick();
+        if (!WorkerWInterop.TryGetCursorPosition(out var cursor)) return;
+        var interactive = WorkerWInterop.IsAltPressed() && WorkerWInterop.IsDesktopAt(cursor);
+        foreach (var window in _windows)
+        {
+            var hovered = interactive && window.Bounds.Contains(cursor);
+            if (_settings.MouseParallaxEnabled || hovered) window.SetPointer(cursor);
+            window.SetInteraction(hovered);
+            // The icon list always covers the wallpaper, so Windows never delivers clicks to it; forward them.
+            if (hovered && clicked) window.Click();
+        }
+    }
 
     private void OnHealthTick(object? sender, EventArgs e)
     {
-        ReattachAll();
+        if (_lifecycle.CurrentCount == 0) return;
+        if (_windows.Count > 0 && _windows.TrueForAll(window => !window.IsDisposed && WorkerWInterop.IsAttached(window.Handle))) return;
+        AppLog.Write("wallpaper.detached", new { windows = _windows.Count });
+        _ = RebuildAsync();
     }
-
-    private void OnRuntimeTick(object? sender, EventArgs e) => EvaluateRuntimeState();
 
     private void EvaluateRuntimeState()
     {
-        var shouldPause = _settings.PauseDuringFullscreenApps && WorkerWInterop.IsFullscreenApplicationActive();
-        if (_runtimePaused == shouldPause) return;
-        _runtimePaused = shouldPause;
-        foreach (var window in _windows) window.SetRuntimePaused(shouldPause);
-        AppLog.Write(shouldPause ? "wallpaper.runtime_paused" : "wallpaper.runtime_resumed", new { reason = shouldPause ? "fullscreen" : "fullscreen-ended" });
-    }
-
-    private void OnPointerTick(object? sender, EventArgs e)
-    {
-        if (_runtimePaused || !_settings.MouseParallaxEnabled || !WorkerWInterop.TryGetCursorPosition(out var cursor)) return;
-        foreach (var pair in _bounds)
+        if (!IsRunning) return;
+        var reason = _pausePolicy.Evaluate(new(_sessionLocked, _onBattery), _pauseRules);
+        var fullscreen = _settings.PauseDuringFullscreenApps ? WorkerWInterop.GetFullscreenApplicationBounds() : null;
+        var anyCovered = false;
+        foreach (var window in _windows)
         {
-            var bounds = pair.Value;
-            var x = bounds.Width <= 0 ? 0 : ((cursor.X - bounds.Left) / (double)bounds.Width - .5) * 2;
-            var y = bounds.Height <= 0 ? 0 : ((cursor.Y - bounds.Top) / (double)bounds.Height - .5) * 2;
-            pair.Key.SetPointer(x, y);
+            var covered = fullscreen is { } area && area.Contains(window.Bounds);
+            anyCovered |= covered;
+            window.SetActivity(covered || reason == PauseReason.Locked ? SceneActivity.Suspended
+                : reason != PauseReason.None ? SceneActivity.Frozen : SceneActivity.Running);
         }
+        SetPauseReason(reason == PauseReason.None && anyCovered ? PauseReason.Fullscreen : reason);
     }
 
-    private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
-        System.Windows.Application.Current.Dispatcher.BeginInvoke(async () =>
-        {
-            await StopAsync();
-            await StartAsync();
-        });
-
-    private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    private void SetPauseReason(PauseReason reason)
     {
-        if (e.Mode == PowerModes.Resume)
-            System.Windows.Application.Current.Dispatcher.BeginInvoke(new Action(ReattachAll));
+        if (PauseReason == reason) return;
+        PauseReason = reason;
+        AppLog.Write("wallpaper.pause_reason", new { reason = reason.ToString() });
+        PauseReasonChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void ReattachAll()
+    private static bool ReadOnBattery() => Forms.SystemInformation.PowerStatus.PowerLineStatus == Forms.PowerLineStatus.Offline;
+
+    private void ScheduleRebuild()
     {
-        foreach (var pair in _bounds.ToArray())
-        {
-            var handle = new WindowInteropHelper(pair.Key).Handle;
-            var bounds = pair.Value;
-            if (!WorkerWInterop.AttachBehindDesktopIcons(handle, bounds.X, bounds.Y, bounds.Width, bounds.Height))
-                pair.Key.Hide();
-            else if (!pair.Key.IsVisible) pair.Key.Show();
-        }
+        _rebuildTimer.Stop();
+        _rebuildTimer.Start();
     }
+
+    private void OnRebuildTick(object? sender, EventArgs e)
+    {
+        _rebuildTimer.Stop();
+        _ = RebuildAsync();
+    }
+
+    // A resolution change arrives as a burst of events; the timer folds them into one rebuild.
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => _dispatcher.BeginInvoke(ScheduleRebuild);
+
+    private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e) => _dispatcher.BeginInvoke(() =>
+    {
+        if (!IsRunning) return;
+        var onBattery = ReadOnBattery();
+        var changed = onBattery != _onBattery;
+        _onBattery = onBattery;
+        EvaluateRuntimeState();
+        if (changed) _ = PushSettingsAsync(false);
+    });
+
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e) => _dispatcher.BeginInvoke(() =>
+    {
+        if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.ConsoleDisconnect) _sessionLocked = true;
+        else if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.SessionLogon) _sessionLocked = false;
+        else return;
+        EvaluateRuntimeState();
+    });
 
     public async ValueTask DisposeAsync()
     {
         await StopAsync();
-        _hotkeyTimer.Tick -= OnHotkeyTick;
-        _healthTimer.Tick -= OnHealthTick;
-        _runtimeTimer.Tick -= OnRuntimeTick;
-        _pointerTimer.Tick -= OnPointerTick;
+        _lifecycle.Dispose();
     }
 }

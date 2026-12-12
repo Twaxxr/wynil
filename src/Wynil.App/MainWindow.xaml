@@ -1,109 +1,100 @@
 <Window x:Class="Wynil.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:controls="clr-namespace:Wynil.App.Controls"
         xmlns:views="clr-namespace:Wynil.App.Views"
-        Title="{Binding ProductName}" Icon="/Wynil.App;component/Assets/logo.png" Width="1450" Height="900" MinWidth="1100" MinHeight="700"
-        WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize" Background="{DynamicResource AppBackgroundBrush}"
-        Foreground="{DynamicResource PrimaryTextBrush}" TextOptions.TextFormattingMode="Display">
-    <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="7" CornerRadius="11" GlassFrameThickness="0" UseAeroCaptionButtons="False" />
-    </shell:WindowChrome.WindowChrome>
-    <Window.Resources>
-        <Style x:Key="SignalBar" TargetType="Rectangle">
-            <Setter Property="Width" Value="2"/><Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/><Setter Property="Margin" Value="1,0"/><Setter Property="VerticalAlignment" Value="Bottom"/>
-            <Style.Triggers><DataTrigger Binding="{Binding SignalActive}" Value="False"><Setter Property="Opacity" Value="0.25"/></DataTrigger></Style.Triggers>
-        </Style>
-    </Window.Resources>
+        xmlns:wallpaper="clr-namespace:Wynil.Wallpaper;assembly=Wynil.Wallpaper"
+        Title="Wynil" Icon="/Assets/logo.ico" Width="1400" Height="860" MinWidth="1040" MinHeight="680" WindowStartupLocation="CenterScreen"
+        WindowStyle="None" Background="{DynamicResource WindowBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="{StaticResource AppFont}" FontSize="13" UseLayoutRounding="True">
+    <WindowChrome.WindowChrome><WindowChrome CaptionHeight="44" CornerRadius="0" GlassFrameThickness="0,0,0,1" ResizeBorderThickness="6" UseAeroCaptionButtons="False" /></WindowChrome.WindowChrome>
+    <Window.InputBindings>
+        <KeyBinding Key="Z" Modifiers="Ctrl" Command="{Binding UndoCommand}" />
+        <KeyBinding Key="Y" Modifiers="Ctrl" Command="{Binding RedoCommand}" />
+    </Window.InputBindings>
+    <Grid x:Name="WindowFrame">
+        <Grid.RowDefinitions><RowDefinition Height="44" /><RowDefinition /></Grid.RowDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="88" /><ColumnDefinition /><ColumnDefinition Width="{Binding InspectorLength, RelativeSource={RelativeSource AncestorType=Window}}" /></Grid.ColumnDefinitions>
 
-    <Border x:Name="WindowFrame" CornerRadius="11" BorderBrush="#405369" BorderThickness="1" Background="{DynamicResource AppBackgroundBrush}" ClipToBounds="True">
-        <Grid>
-            <Grid.RowDefinitions><RowDefinition Height="116"/><RowDefinition Height="*"/><RowDefinition Height="54"/></Grid.RowDefinitions>
+        <!-- Title bar -->
+        <Image Source="/Assets/logo.png" Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="24,0,0,0">
+            <TextBlock Text="Wynil" FontFamily="{StaticResource PanelFont}" FontSize="16" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding StatusText}" Margin="18,1,0,0" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding StatusText}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                        <Style.Triggers><DataTrigger Binding="{Binding IsToastVisible}" Value="True"><Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" /></DataTrigger></Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <Button Content="Resume wallpaper" Command="{Binding ResumeWallpaperCommand}" Style="{StaticResource QuietButton}" Foreground="{DynamicResource AccentTextBrush}" Height="28" Margin="10,0,0,0" WindowChrome.IsHitTestVisibleInChrome="True" Visibility="{Binding CanResumeWallpaper, Converter={StaticResource Visible}}" />
+        </StackPanel>
+        <DockPanel Grid.Column="2" LastChildFill="False">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Style="{StaticResource IconButton}" Content="&#xE7A7;" Height="32" FontSize="14" Command="{Binding UndoCommand}" ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo" WindowChrome.IsHitTestVisibleInChrome="True" />
+                <Button Style="{StaticResource IconButton}" Content="&#xE7A6;" Height="32" FontSize="14" Command="{Binding RedoCommand}" ToolTip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo" WindowChrome.IsHitTestVisibleInChrome="True" />
+            </StackPanel>
+            <Button DockPanel.Dock="Right" Style="{StaticResource CloseButton}" Content="&#xE8BB;" Click="Close_Click" AutomationProperties.Name="Close" WindowChrome.IsHitTestVisibleInChrome="True" />
+            <Button x:Name="MaximizeButton" DockPanel.Dock="Right" Style="{StaticResource WindowButton}" Content="&#xE922;" Click="Maximize_Click" AutomationProperties.Name="Maximize" WindowChrome.IsHitTestVisibleInChrome="True" />
+            <Button DockPanel.Dock="Right" Style="{StaticResource WindowButton}" Content="&#xE921;" Click="Minimize_Click" AutomationProperties.Name="Minimize" WindowChrome.IsHitTestVisibleInChrome="True" />
+        </DockPanel>
 
-            <Grid x:Name="TitleBar" Background="#35030A12" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="32,0,0,0">
-                    <Border Width="62" Height="62" CornerRadius="11" BorderBrush="#805B8CE9" BorderThickness="1" Background="#0B111A" Margin="0,0,24,0">
-                        <Image Source="/Wynil.App;component/Assets/logo.png" Width="52" Height="52" Stretch="Uniform" />
-                    </Border>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ProductName}" FontSize="31" FontWeight="Bold" />
-                        <TextBlock Text="A cinematic desktop for whatever is playing." Style="{StaticResource MutedText}" Margin="0,6,0,0" />
-                    </StackPanel>
-                </StackPanel>
+        <!-- Navigation and the selected page -->
+        <TabControl x:Name="Pages" Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource Pages}">
+            <TabItem Header="Look" Tag="&#xE790;"><views:LookPage /></TabItem>
+            <TabItem Header="Layout" Tag="&#xE7A8;"><views:LayoutPage /></TabItem>
+            <TabItem Header="Motion" Tag="&#xE9E9;"><views:MotionPage /></TabItem>
+            <TabItem Header="Players" Tag="&#xE7F6;"><views:PlayersPage /></TabItem>
+            <TabItem Header="Desktop" Tag="&#xE7F4;"><views:DesktopPage /></TabItem>
+            <TabItem Header="History" Tag="&#xE81C;"><views:HistoryPage /></TabItem>
+            <TabItem Header="App" Tag="&#xE713;"><views:AppPage /></TabItem>
+        </TabControl>
 
-                <Grid Grid.Column="1">
-                    <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="—" Style="{StaticResource WindowButton}" Click="Minimize_Click" ToolTip="Minimize" AutomationProperties.Name="Minimize window" />
-                        <Button x:Name="MaximizeButton" Content="□" Style="{StaticResource WindowButton}" Click="Maximize_Click" ToolTip="Maximize" AutomationProperties.Name="Maximize window" />
-                        <Button Content="×" Style="{StaticResource WindowButton}" Click="Close_Click" ToolTip="Close to tray" AutomationProperties.Name="Close window" />
-                    </StackPanel>
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,30,0">
-                        <Button Command="{Binding SaveSettingsCommand}" Style="{StaticResource BaseButton}" Margin="0,0,12,0" ToolTip="Save changed settings">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="" FontFamily="Segoe Fluent Icons" FontSize="16" Margin="0,0,9,0"/><TextBlock Text="Save settings"/></StackPanel>
-                        </Button>
-                        <Button Command="{Binding ToggleWallpaperCommand}" Style="{StaticResource PrimaryButton}" Content="{Binding WallpaperButtonContent}" MinWidth="164" />
-                    </StackPanel>
-                </Grid>
-            </Grid>
-
-            <Grid Grid.Row="1" Margin="32,0,32,24">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="0.84*" MinWidth="410"/><ColumnDefinition Width="22"/><ColumnDefinition Width="1.16*" MinWidth="570"/></Grid.ColumnDefinitions>
-                <controls:NowPlayingCard x:Name="NowPlayingCard" />
-
-                <Border x:Name="SettingsHost" Grid.Column="2" Style="{StaticResource Card}" Padding="24,12,24,14">
-                    <TabControl SelectedIndex="1">
-                        <TabItem>
-                            <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="" FontFamily="Segoe Fluent Icons" FontSize="16" Margin="0,0,8,0"/><TextBlock Text="General"/></StackPanel></TabItem.Header>
-                            <views:GeneralSettingsView />
-                        </TabItem>
-                        <TabItem>
-                            <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="" FontFamily="Segoe Fluent Icons" FontSize="16" Margin="0,0,8,0"/><TextBlock Text="Appearance"/></StackPanel></TabItem.Header>
-                            <views:AppearanceSettingsView />
-                        </TabItem>
-                        <TabItem>
-                            <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="" FontFamily="Segoe Fluent Icons" FontSize="16" Margin="0,0,8,0"/><TextBlock Text="Animation"/></StackPanel></TabItem.Header>
-                            <views:AnimationSettingsView />
-                        </TabItem>
-                        <TabItem>
-                            <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="" FontFamily="Segoe Fluent Icons" FontSize="16" Margin="0,0,8,0"/><TextBlock Text="Media"/></StackPanel></TabItem.Header>
-                            <views:MediaSettingsView />
-                        </TabItem>
-                        <TabItem>
-                            <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="" FontFamily="Segoe Fluent Icons" FontSize="16" Margin="0,0,8,0"/><TextBlock Text="Performance"/></StackPanel></TabItem.Header>
-                            <views:PerformanceSettingsView />
-                        </TabItem>
-                        <TabItem>
-                            <TabItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons" FontSize="16" Margin="0,0,8,0"/><TextBlock Text="Diagnostics"/></StackPanel></TabItem.Header>
-                            <views:DiagnosticsSettingsView />
-                        </TabItem>
-                    </TabControl>
-                </Border>
-            </Grid>
-
-            <Border Grid.Row="2" Background="#30030A12" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
-                <Grid Margin="32,0">
-                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Ellipse Width="9" Height="9" Fill="{DynamicResource SuccessBrush}" Margin="0,0,12,0"><Ellipse.Effect><DropShadowEffect Color="#54D28A" BlurRadius="8" ShadowDepth="0" Opacity="0.45"/></Ellipse.Effect></Ellipse>
-                        <TextBlock Text="{Binding Status}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
-                        <StackPanel Orientation="Horizontal" Height="18" Margin="16,0,0,0" VerticalAlignment="Center">
-                            <Rectangle Style="{StaticResource SignalBar}" Height="5"/><Rectangle Style="{StaticResource SignalBar}" Height="9"/><Rectangle Style="{StaticResource SignalBar}" Height="13"/><Rectangle Style="{StaticResource SignalBar}" Height="17"/>
+        <!-- Wallpaper power: a key with a lamp, like on the amplifier -->
+        <Button Grid.Row="1" Height="Auto" VerticalAlignment="Bottom" Margin="8,0,8,14" Command="{Binding ToggleWallpaperCommand}" ToolTip="{Binding WallpaperStatus}" AutomationProperties.Name="{Binding WallpaperButtonText}" Cursor="Hand" FocusVisualStyle="{x:Null}">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Surface" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="0,8">
+                        <StackPanel>
+                            <Border x:Name="Key" Width="44" Height="44" CornerRadius="22" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                                <TextBlock x:Name="Symbol" Text="&#xE7E8;" Style="{StaticResource Icon}" FontSize="18" />
+                            </Border>
+                            <TextBlock Text="Wallpaper" FontSize="11.5" HorizontalAlignment="Center" Margin="0,7,0,0" />
+                            <TextBlock Text="{Binding WallpaperStateText}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
                         </StackPanel>
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
-                        <TextBlock Text="·" Foreground="#526176" VerticalAlignment="Center" Margin="5,0,0,0"/>
-                        <TextBlock Text="·" Foreground="#526176" VerticalAlignment="Center" Margin="5,0,0,0"/>
-                    </StackPanel>
-                </Grid>
-            </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding WallpaperRunning}" Value="True"><Setter TargetName="Key" Property="Background" Value="{DynamicResource AccentBrush}" /><Setter TargetName="Key" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter TargetName="Symbol" Property="Foreground" Value="{DynamicResource OnAccentBrush}" /></DataTrigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Key" Property="Opacity" Value="0.85" /></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource TextBrush}" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
 
-            <Border Grid.RowSpan="3" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,70" Background="{DynamicResource ElevatedBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="7" Padding="18,11" Panel.ZIndex="20"
-                    Visibility="{Binding IsToastVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <StackPanel Orientation="Horizontal"><TextBlock Text="" FontFamily="Segoe Fluent Icons" Foreground="{DynamicResource SuccessBrush}" Margin="0,0,9,0"/><TextBlock Text="{Binding ToastText}" FontWeight="SemiBold"/></StackPanel>
-            </Border>
-        </Grid>
-    </Border>
+        <!-- The scene, what is playing and what played before -->
+        <controls:StagePanel Grid.Row="1" Grid.Column="1" Margin="24,4,24,20" Aspect="{Binding PreviewAspect}">
+            <wallpaper:WallpaperPreviewControl x:Name="Preview" Track="{Binding CurrentTrack}" Settings="{Binding PreviewSettings}" AutomationProperties.Name="Wallpaper preview" />
+            <controls:PlayerBar Margin="0,20,0,0" />
+            <StackPanel Margin="0,22,0,0">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding HasHistory}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style>
+                </StackPanel.Style>
+                <TextBlock Text="Recently played" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8" />
+                <ItemsControl ItemsSource="{Binding RecentItems}" Height="64" ClipToBounds="True" Focusable="False">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Width="64" Height="64" Margin="0,0,8,0" CornerRadius="2" Background="{DynamicResource RaisedBrush}" ToolTip="{Binding}">
+                                <Grid>
+                                    <TextBlock Text="&#xE8D6;" Style="{StaticResource Icon}" Foreground="{DynamicResource MutedBrush}" />
+                                    <Image Source="{Binding ArtworkPath, Converter={StaticResource Cover}}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </controls:StagePanel>
+    </Grid>
 </Window>

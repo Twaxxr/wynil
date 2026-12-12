@@ -1,0 +1,123 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:Wynil.App.Controls">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Typography.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+    <controls:LabelConverter x:Key="Label" />
+    <controls:SwatchConverter x:Key="Swatch" />
+    <ImageBrush x:Key="VinylImage" ImageSource="/Wynil.App;component/Assets/Thumbs/Vinyl.png" Stretch="UniformToFill" />
+
+    <!-- Two to four short choices side by side. -->
+    <Style x:Key="Segmented" TargetType="ListBox">
+        <Setter Property="Focusable" Value="False" /><Setter Property="KeyboardNavigation.DirectionalNavigation" Value="Cycle" /><Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+        <Setter Property="FontFamily" Value="{StaticResource AppFont}" /><Setter Property="FontSize" Value="13" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></Setter.Value></Setter>
+        <Setter Property="ItemTemplate"><Setter.Value><DataTemplate><TextBlock Text="{Binding Converter={StaticResource Label}}" TextAlignment="Center" /></DataTemplate></Setter.Value></Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBox">
+                    <Border x:Name="Tray" Background="{DynamicResource WellBrush}" CornerRadius="5" Padding="2"><ItemsPresenter /></Border>
+                    <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Tray" Property="Opacity" Value="0.45" /></Trigger></ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemContainerStyle">
+            <Setter.Value>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /><Setter Property="Cursor" Value="Hand" /><Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Converter={StaticResource Label}}" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border x:Name="Surface" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" CornerRadius="4" Padding="12,5" MinHeight="30"><ContentPresenter VerticalAlignment="Center" /></Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Trigger>
+                                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource RaisedBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="FontWeight" Value="SemiBold" /></Trigger>
+                                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" /></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Materials are chosen by looking at them. -->
+    <Style x:Key="SwatchItem" TargetType="ListBoxItem">
+        <Setter Property="Cursor" Value="Hand" /><Setter Property="FocusVisualStyle" Value="{x:Null}" /><Setter Property="Margin" Value="0,0,6,10" /><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Converter={StaticResource Label}}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <StackPanel Background="Transparent">
+                        <Border x:Name="Ring" BorderThickness="2" BorderBrush="Transparent" CornerRadius="6" Padding="2"><ContentPresenter /></Border>
+                        <TextBlock Text="{Binding Converter={StaticResource Label}}" FontSize="11.5" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource ControlBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Trigger>
+                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource TextBrush}" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="RoundSwatchItem" TargetType="ListBoxItem" BasedOn="{StaticResource SwatchItem}">
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <StackPanel Background="Transparent">
+                        <Grid HorizontalAlignment="Center"><Ellipse x:Name="Ring" StrokeThickness="2" Stroke="Transparent" /><ContentPresenter Margin="4" /></Grid>
+                        <TextBlock Text="{Binding Converter={StaticResource Label}}" FontSize="11.5" TextAlignment="Center" Margin="0,3,0,0" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource ControlBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Trigger>
+                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource AccentTextBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource TextBrush}" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="Swatches" TargetType="ListBox">
+        <Setter Property="Focusable" Value="False" /><Setter Property="KeyboardNavigation.DirectionalNavigation" Value="Cycle" /><Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+        <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+        <Setter Property="ItemContainerStyle" Value="{StaticResource SwatchItem}" />
+        <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><UniformGrid Columns="4" Margin="-4,0,-6,0" /></ItemsPanelTemplate></Setter.Value></Setter>
+        <!-- No ScrollViewer: it would swallow the mouse wheel of the page. -->
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox"><ItemsPresenter /></ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <DataTemplate x:Key="SurfaceSwatch"><Border Height="54" CornerRadius="3" Background="{Binding Converter={StaticResource Swatch}}" /></DataTemplate>
+    <DataTemplate x:Key="SleeveSwatch"><Border Height="88" CornerRadius="1" Background="{Binding Converter={StaticResource Swatch}}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" /></DataTemplate>
+    <DataTemplate x:Key="VinylSwatch">
+        <Grid Width="44" Height="44">
+            <Ellipse Fill="{StaticResource VinylImage}" /><Ellipse Fill="{Binding Converter={StaticResource Swatch}}" Opacity="0.75" />
+            <Ellipse Width="15" Height="15" Fill="{DynamicResource AccentBrush}" /><Ellipse Width="3" Height="3" Fill="#222" />
+        </Grid>
+    </DataTemplate>
+
+    <!-- The scene in miniature, built from the same materials. -->
+    <DataTemplate x:Key="LookThumbnail">
+        <Border CornerRadius="3" Background="{Binding Desk, Converter={StaticResource Swatch}}">
+            <Viewbox>
+                <Canvas Width="160" Height="84" ClipToBounds="True">
+                    <Border Canvas.Left="70" Canvas.Top="10" Width="78" Height="64" CornerRadius="3" Background="{Binding Deck, Converter={StaticResource Swatch}}"><Border.Effect><DropShadowEffect BlurRadius="7" ShadowDepth="2" Opacity="0.5" /></Border.Effect></Border>
+                    <Ellipse Canvas.Left="74" Canvas.Top="14" Width="56" Height="56" Fill="{StaticResource VinylImage}" />
+                    <Ellipse Canvas.Left="74" Canvas.Top="14" Width="56" Height="56" Fill="{Binding Vinyl, Converter={StaticResource Swatch}}" Opacity="0.75" />
+                    <Ellipse Canvas.Left="93" Canvas.Top="33" Width="18" Height="18" Fill="{DynamicResource AccentBrush}" />
+                    <Path Data="M139,21 L121,57" Stroke="#D8D6CF" StrokeThickness="2" StrokeEndLineCap="Round" /><Ellipse Canvas.Left="134" Canvas.Top="16" Width="10" Height="10" Fill="#8F8E88" />
+                    <Border Canvas.Left="14" Canvas.Top="17" Width="50" Height="50" Background="{Binding Sleeve, Converter={StaticResource Swatch}}">
+                        <Border.RenderTransform><RotateTransform Angle="-3" CenterX="25" CenterY="25" /></Border.RenderTransform>
+                        <Border.Effect><DropShadowEffect BlurRadius="7" ShadowDepth="2" Opacity="0.5" /></Border.Effect>
+                    </Border>
+                    <Rectangle Width="160" Height="84" Fill="{Binding Light, Converter={StaticResource Swatch}}" />
+                </Canvas>
+            </Viewbox>
+        </Border>
+    </DataTemplate>
+</ResourceDictionary>

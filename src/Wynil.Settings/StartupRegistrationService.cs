@@ -6,6 +6,13 @@ public static class StartupRegistrationService
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
+    public static bool IsEnabled(string applicationName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(applicationName);
+        using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath);
+        return key?.GetValue(applicationName) is string;
+    }
+
     public static void SetEnabled(string applicationName, string executablePath, bool enabled)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(applicationName);

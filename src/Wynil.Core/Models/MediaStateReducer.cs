@@ -26,7 +26,8 @@ public static class MediaStateReducer
             !StringEquals(previous.Album, current.Album) || previous.Duration != current.Duration) changes |= MediaChangeKind.Track;
         if (!StringEquals(previous.ArtworkPath, current.ArtworkPath)) changes |= MediaChangeKind.Artwork;
         if (previous.IsPlaying != current.IsPlaying || previous.CanPlayPause != current.CanPlayPause ||
-            previous.CanSkipNext != current.CanSkipNext || previous.CanSkipPrevious != current.CanSkipPrevious) changes |= MediaChangeKind.Playback;
+            previous.CanSkipNext != current.CanSkipNext || previous.CanSkipPrevious != current.CanSkipPrevious ||
+            previous.CanSeek != current.CanSeek) changes |= MediaChangeKind.Playback;
         if (previous.Position != current.Position || previous.Duration != current.Duration) changes |= MediaChangeKind.Timeline;
         return new(changes, Identity(current));
     }
@@ -36,6 +37,16 @@ public static class MediaStateReducer
         var value = string.Join('\u001f', track.SourceId, track.Title, track.Artist, track.Album,
             track.Duration.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture), track.ArtworkPath ?? string.Empty);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Identifies the song alone. Artwork and duration usually arrive after the title,
+    /// and must not look like a second song change to the renderer.
+    /// </summary>
+    public static string SongKey(MediaTrack track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        return string.Join('\u001f', track.SourceId, track.Title, track.Artist, track.Album);
     }
 
     private static bool StringEquals(string? left, string? right) => string.Equals(left, right, StringComparison.Ordinal);

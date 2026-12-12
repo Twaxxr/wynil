@@ -1,0 +1,34 @@
+<UserControl x:Class="Wynil.App.Views.DesktopPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Wynil.App.Controls">
+    <ScrollViewer Style="{StaticResource Page}">
+        <StackPanel Margin="4,22,4,28">
+            <TextBlock Text="Desktop" Style="{StaticResource PageTitle}" />
+            <ListBox Style="{StaticResource Segmented}" ItemsSource="{x:Static controls:Choices.Displays}" SelectedItem="{Binding DisplayMode}" AutomationProperties.Name="Displays" />
+            <controls:SettingRow Title="Display" Visibility="{Binding ShowsOneDisplay, Converter={StaticResource Visible}}"><ComboBox Width="220" ItemsSource="{Binding Monitors}" SelectedValuePath="Id" SelectedValue="{Binding SelectedMonitor}" AutomationProperties.Name="Display" /></controls:SettingRow>
+            <controls:SettingToggle Title="Start the wallpaper with Wynil" IsChecked="{Binding Options.General.StartWallpaperAutomatically}" />
+
+            <TextBlock Text="Day and night" Style="{StaticResource Section}" />
+            <controls:SettingToggle x:Name="Schedule" Title="Change the look twice a day" Description="A look you pick by hand stays until the next change." IsChecked="{Binding Options.Schedule.Enabled}" />
+            <controls:SettingRow Title="Day" IsEnabled="{Binding IsChecked, ElementName=Schedule}">
+                <StackPanel Orientation="Horizontal">
+                    <ComboBox Width="150" ItemsSource="{Binding LookNames}" SelectedItem="{Binding DayLook}" AutomationProperties.Name="Day look" />
+                    <ComboBox Width="100" Margin="8,0,0,0" ItemsSource="{x:Static controls:Choices.Times}" SelectedItem="{Binding Options.Schedule.DayStartsAt}" AutomationProperties.Name="Day starts at"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={StaticResource Time}}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox>
+                </StackPanel>
+            </controls:SettingRow>
+            <controls:SettingRow Title="Night" IsEnabled="{Binding IsChecked, ElementName=Schedule}">
+                <StackPanel Orientation="Horizontal">
+                    <ComboBox Width="150" ItemsSource="{Binding LookNames}" SelectedItem="{Binding NightLook}" AutomationProperties.Name="Night look" />
+                    <ComboBox Width="100" Margin="8,0,0,0" ItemsSource="{x:Static controls:Choices.Times}" SelectedItem="{Binding Options.Schedule.NightStartsAt}" AutomationProperties.Name="Night starts at"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={StaticResource Time}}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox>
+                </StackPanel>
+            </controls:SettingRow>
+
+            <TextBlock Text="Pause the wallpaper" Style="{StaticResource Section}" />
+            <controls:SettingToggle Title="Behind fullscreen apps" Description="Only on the display with the game or video." IsChecked="{Binding Options.Scene.PauseDuringFullscreenApps}" />
+            <controls:SettingToggle Title="On the lock screen" IsChecked="{Binding Options.General.PauseWhenLocked}" />
+            <controls:SettingToggle Title="On battery" IsChecked="{Binding Options.General.PauseOnBattery}" />
+            <controls:SettingToggle Title="Resume automatically" Description="When off, use Resume wallpaper at the top of this window." IsChecked="{Binding Options.General.ResumeAutomatically}" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

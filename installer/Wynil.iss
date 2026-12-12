@@ -1,5 +1,8 @@
 #define AppName "Wynil"
-#define AppVersion "1.0.0"
+; scripts/build.ps1 passes the version from Directory.Build.props.
+#ifndef AppVersion
+  #define AppVersion "2.0.0"
+#endif
 #define AppPublisher "Wynil contributors"
 #define AppExeName "Wynil.App.exe"
 #define ProjectRoot ".."
@@ -19,6 +22,9 @@ WizardStyle=modern
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+SetupIconFile={#ProjectRoot}\assets\logo.ico
+; Same name as the single-instance mutex in App.xaml.cs, so setup never replaces files in use.
+AppMutex=Wynil.SingleInstance
 UninstallDisplayIcon={app}\{#AppExeName}
 CloseApplications=yes
 RestartApplications=no
@@ -31,7 +37,7 @@ Name: "keepsettings"; Description: "Keep my settings and artwork cache when unin
 [Files]
 Source: "{#ProjectRoot}\artifacts\publish\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#ProjectRoot}\browser-extension\*"; DestDir: "{app}\browser-extension"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#ProjectRoot}\lively-package\*"; DestDir: "{app}\lively-package"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#ProjectRoot}\lively-package\*"; DestDir: "{app}\lively-package"; Excludes: "wynil-token.js"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not IsWebView2Installed
 
 [Icons]

@@ -1,16 +1,21 @@
-using Wynil.Core.Models;
 using Wynil.Core.Configuration;
+using Wynil.Core.Models;
+using Wynil.Core.Rendering;
+using Wynil.Core.Runtime;
 
 namespace Wynil.Wallpaper;
 
 public interface IWallpaperHost : IAsyncDisposable
 {
     bool IsRunning { get; }
-    bool InteractionEnabled { get; set; }
-    event EventHandler<string>? CommandReceived;
+    PauseReason PauseReason { get; }
+    event EventHandler<RendererCommand>? CommandReceived;
+    event EventHandler? PauseReasonChanged;
     Task StartAsync(CancellationToken cancellationToken = default);
     Task StopAsync(CancellationToken cancellationToken = default);
-    Task UpdateTrackAsync(MediaTrack track, CancellationToken cancellationToken = default);
-    void UpdateAudioLevel(float level);
-    Task<bool> UpdateSettingsAsync(WallpaperSettings settings, bool requireAcknowledgement = true, CancellationToken cancellationToken = default);
+    void UpdateTrack(MediaTrack track);
+    void UpdateAudio(AudioFrame frame);
+    Task<bool> UpdateSettingsAsync(AppOptions options, bool requireAcknowledgement = true, CancellationToken cancellationToken = default);
+    /// <summary>Leaves the paused state kept by "resume automatically" being off.</summary>
+    void ResumeNow();
 }

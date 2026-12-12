@@ -1,149 +1,125 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.IO;
 using Microsoft.Web.WebView2.Core;
 using Wynil.Core.Configuration;
 using Wynil.Core.Models;
+using Wynil.Core.Rendering;
 
 namespace Wynil.Wallpaper;
 
+/// <summary>Keeps one scene in sync. Every Update call is remembered, so a late or reloaded renderer catches up on "ready".</summary>
 internal sealed class RendererBridge
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        Converters = { new JsonStringEnumConverter() }
-    };
-
     private readonly Dictionary<string, TaskCompletionSource<bool>> _pendingSettings = [];
     private CoreWebView2? _webView;
     private MediaTrack? _sentTrack;
-    private MediaTrack _latestTrack = MediaTrack.Empty;
-    private WallpaperSettings _latestSettings = new();
-    private float _latestAudioLevel;
+    private LiveTrack _track = LiveTrack.Empty;
+    private WallpaperSettings _settings = new();
     private bool _ready;
-    private bool _interactionEnabled;
-    private bool _runtimePaused;
-    private double _pointerX;
-    private double _pointerY;
+    private bool _interactive;
+    private bool _paused;
+    private (double X, double Y) _pointer;
 
-    public event EventHandler<string>? CommandReceived;
+    public event EventHandler<RendererCommand>? CommandReceived;
 
     public void Attach(CoreWebView2 webView) => _webView = webView;
 
-    public async Task SetReadyAsync()
+    /// <summary>Stops sending until the scene reports "ready" again.</summary>
+    public void Reset() => _ready = false;
+
+    private void SetReady()
     {
         _ready = true;
         _sentTrack = null;
-        await UpdateTrackAsync(_latestTrack).ConfigureAwait(true);
-        await UpdateSettingsAsync(_latestSettings, requireAcknowledgement: false).ConfigureAwait(true);
-        UpdateInteraction(_interactionEnabled);
-        UpdateRuntimePaused(_runtimePaused);
-        UpdatePointer(_pointerX, _pointerY);
-        UpdateAudioLevel(_latestAudioLevel);
+        Post(RendererProtocol.Settings(_settings, SceneWebView.DeskUrl));
+        PostTrack(_track.Now);
+        Post(RendererProtocol.Create("interaction.update", new { enabled = _interactive }));
+        Post(RendererProtocol.Create("runtime.pause", new { paused = _paused }));
+        PostPointer();
     }
 
     public void UpdateInteraction(bool enabled)
     {
-        _interactionEnabled = enabled;
-        if (_ready && _webView is not null) Post("interaction.update", new { enabled });
+        if (_interactive == enabled) return;
+        _interactive = enabled;
+        Post(RendererProtocol.Create("interaction.update", new { enabled }));
     }
 
-    public void UpdateRuntimePaused(bool paused)
+    public void UpdatePaused(bool paused)
     {
-        _runtimePaused = paused;
-        if (_ready && _webView is not null) Post("runtime.pause", new { paused });
+        if (_paused == paused) return;
+        _paused = paused;
+        Post(RendererProtocol.Create("runtime.pause", new { paused }));
     }
 
     public void UpdatePointer(double x, double y)
     {
-        _pointerX = Math.Clamp(x, -1, 1);
-        _pointerY = Math.Clamp(y, -1, 1);
-        if (_ready && _webView is not null) Post("pointer.update", new { x = _pointerX, y = _pointerY });
+        var next = (Math.Round(Math.Clamp(x, -1, 1), 3), Math.Round(Math.Clamp(y, -1, 1), 3));
+        if (_pointer == next) return;
+        _pointer = next;
+        PostPointer();
     }
 
-    public void UpdateAudioLevel(float level)
+    public void Click() => Post(RendererProtocol.Create("pointer.click", new { x = _pointer.X, y = _pointer.Y }));
+
+    public void UpdateAudio(AudioFrame frame)
     {
-        _latestAudioLevel = float.IsFinite(level) ? Math.Clamp(level, 0, 1) : 0;
-        if (_ready && _webView is not null) Post("audio.level", new { level = _latestAudioLevel });
+        if (!_paused) Post(RendererProtocol.Create("audio.level", frame));
     }
 
-    public Task UpdateTrackAsync(MediaTrack track)
+    public void UpdateTrack(MediaTrack track)
     {
-        _latestTrack = track;
-        if (!_ready || _webView is null) return Task.CompletedTask;
+        _track = new LiveTrack(track);
+        PostTrack(track);
+    }
 
-        var diff = MediaStateReducer.Compare(_sentTrack, track);
-        if (diff.Changes == MediaChangeKind.None) return Task.CompletedTask;
-        if (_sentTrack is null || diff.Has(MediaChangeKind.Track | MediaChangeKind.Artwork | MediaChangeKind.Source))
-        {
-            Post("media.track", new
-            {
-                identity = diff.TrackIdentity, track.Title, track.Artist, track.Album,
-                sourceApplication = track.SourceApplication,
-                artworkUrl = ArtworkUrl(track.ArtworkPath)
-            });
-        }
-        if (_sentTrack is null || diff.Has(MediaChangeKind.Playback))
-        {
-            Post("media.playback", new { track.IsPlaying, track.CanPlayPause, track.CanSkipNext, track.CanSkipPrevious });
-        }
-        if (_sentTrack is null || diff.Has(MediaChangeKind.Timeline))
-        {
-            Post("media.timeline", new { positionSeconds = track.Position.TotalSeconds, durationSeconds = track.Duration.TotalSeconds });
-        }
+    private void PostTrack(MediaTrack track)
+    {
+        if (!CanPost) return;
+        foreach (var message in RendererProtocol.TrackMessages(_sentTrack, track, SceneWebView.ArtworkUrl)) Post(message);
         _sentTrack = track;
-        return Task.CompletedTask;
     }
 
-    public async Task<bool> UpdateSettingsAsync(WallpaperSettings settings, bool requireAcknowledgement = true, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateSettingsAsync(WallpaperSettings settings, bool requireAcknowledgement, CancellationToken cancellationToken = default)
     {
-        _latestSettings = settings.Clone();
-        if (!_ready || _webView is null) return !requireAcknowledgement;
+        _settings = settings.Clone();
+        if (!CanPost) return !requireAcknowledgement;
+        if (!requireAcknowledgement)
+        {
+            Post(RendererProtocol.Settings(_settings, SceneWebView.DeskUrl));
+            return true;
+        }
+
         var requestId = Guid.NewGuid().ToString("N");
-        TaskCompletionSource<bool>? completion = null;
-        if (requireAcknowledgement)
-        {
-            completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            _pendingSettings[requestId] = completion;
-        }
-        Post("settings.update", _latestSettings, requestId);
-        if (completion is null) return true;
-        try
-        {
-            return await completion.Task.WaitAsync(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(true);
-        }
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pendingSettings[requestId] = completion;
+        Post(RendererProtocol.Settings(_settings, SceneWebView.DeskUrl, requestId));
+        try { return await completion.Task.WaitAsync(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(true); }
         catch (TimeoutException) { return false; }
         finally { _pendingSettings.Remove(requestId); }
     }
 
-    public bool HandleWebMessage(string json)
+    public void HandleWebMessage(string json)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        if (!root.TryGetProperty("version", out var version) || version.GetInt32() != 1 ||
-            !root.TryGetProperty("type", out var typeElement)) return false;
-        var type = typeElement.GetString();
-        if (type == "settings.applied" && root.TryGetProperty("requestId", out var requestElement))
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("type", out var type) || type.ValueKind != JsonValueKind.String) return;
+        switch (type.GetString())
         {
-            var requestId = requestElement.GetString();
-            var success = !root.TryGetProperty("success", out var successElement) || successElement.GetBoolean();
-            if (requestId is not null && _pendingSettings.Remove(requestId, out var pending)) pending.TrySetResult(success);
-            return true;
+            case "ready":
+                SetReady();
+                break;
+            case "settings.applied":
+                var requestId = root.TryGetProperty("requestId", out var request) ? request.GetString() : null;
+                var success = !root.TryGetProperty("success", out var result) || result.ValueKind != JsonValueKind.False;
+                if (requestId is not null && _pendingSettings.Remove(requestId, out var pending)) pending.TrySetResult(success);
+                break;
+            case "command":
+                if (RendererCommands.TryParse(root, out var command)) CommandReceived?.Invoke(this, command);
+                break;
         }
-        if (type == "command" && root.TryGetProperty("command", out var commandElement))
-        {
-            var command = commandElement.GetString();
-            if (command is "toggle" or "next" or "previous") CommandReceived?.Invoke(this, command);
-            return true;
-        }
-        return type == "ready";
     }
 
-    private void Post(string type, object payload, string? requestId = null) =>
-        _webView!.PostWebMessageAsJson(JsonSerializer.Serialize(new { version = 1, type, requestId, payload }, JsonOptions));
-
-    private static string? ArtworkUrl(string? path) => path is null
-        ? null : $"https://artwork.wynil.local/{Uri.EscapeDataString(Path.GetFileName(path))}";
+    private bool CanPost => _ready && _webView is not null;
+    private void PostPointer() => Post(RendererProtocol.Create("pointer.update", new { x = _pointer.X, y = _pointer.Y }));
+    private void Post(string message) { if (CanPost) _webView!.PostWebMessageAsJson(message); }
 }

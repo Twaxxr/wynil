@@ -1,11 +1,11 @@
-# Known Windows limitations
+# Known limitations
 
-WorkerW wallpaper hosting depends on an undocumented Explorer hierarchy. Wynil owns only its WPF windows, always closes them during normal shutdown, and never modifies Explorer windows. If Explorer restarts, pause and resume wallpaper mode to rediscover WorkerW.
-
-Windows media metadata is advisory. Source applications decide which fields and commands are exposed. Browser fallback exists for pages that do not publish useful GSMTC data, but browser security still prevents access to protected media details.
-
-The current native host creates one WebView2 scene per monitor. Display additions, removals, rotations, or DPI changes while it is running take effect after wallpaper mode is restarted. Spanning is represented in configuration, while the production default intentionally preserves one independently scaled scene per monitor.
-
-Fullscreen and battery behavior is exposed in configuration. Windows does not provide one authoritative definition of a fullscreen game, and protected/anti-cheat processes cannot safely be inspected, so conservative user control remains available through the tray.
-
-The Inno installer is reproducible but unsigned. Production distribution should sign both the application and installer with an Authenticode certificate.
+- **The desktop layer is undocumented.** Wynil uses Explorer's `WorkerW` window, which a Windows update can change. Wynil only adds and removes its own windows.
+- **Players decide what they share.** Covers, album names, seeking and skipping can be missing. Private sessions and older players may share nothing.
+- **Fullscreen is judged by window size.** An ordinary window that covers a whole display also pauses that display.
+- **Global shortcuts are first come, first served.** If another program already holds a combination, Wynil says so and the shortcut does nothing.
+- **The sleep timer pauses the player Wynil follows,** and "at the end of this song" acts when the next song begins.
+- **Lively needs Wynil running.** The package holds a token for one Windows account and cannot be handed to another computer once configured.
+- **The local bridge uses a fixed port,** `127.0.0.1:17842`. If another program holds it, the extension and Lively cannot connect.
+- **Long paths fail.** WebView2 cannot load scene files whose full path is longer than 260 characters.
+- **The installer is not signed.** Sign the application and installer before distributing them widely.

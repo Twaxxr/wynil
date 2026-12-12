@@ -1,239 +1,351 @@
 import './style.css';
+import { PlaybackClock, formatTime } from './clock.ts';
+import { connect, type Host } from './host.ts';
+import { DEFAULT_PALETTE, extractPalette, type Palette } from './palette.ts';
+import { clamp, cssName, type Command, type PlaybackPayload, type SceneMessage, type SettingsPayload, type TrackPayload } from './protocol.ts';
+import { angleForProgress, REST_ANGLE } from './tonearm.ts';
+import { RimVisualizer } from './visualizer.ts';
+import { DeskClock } from './desk-clock.ts';
 
-type TrackPayload = { identity: string; title: string; artist: string; album: string; sourceApplication: string; artworkUrl: string | null };
-type SettingsPayload = {
-  deskMaterial: string; albumSleeveStyle: string; filmGrainEnabled: boolean; dustParticlesEnabled: boolean;
-  mouseParallaxEnabled: boolean; artworkAmbientLightingEnabled: boolean; showSongInformation: boolean;
-  filmGrainIntensity: number; dustIntensity: number; parallaxStrength: number; ambientLightingIntensity: number;
-  vinylSpeed: number; transitionSeconds: number; tonearmAnimation: boolean; audioReactiveEnabled: boolean; reduceMotion: boolean;
-  targetFps: number; lowPowerMode: boolean;
-};
-type NativeMessage = { version: 1; type: string; requestId?: string; payload?: Record<string, unknown> };
+const element = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const scene = element('scene');
+const title = element('title'), artist = element('artist'), album = element('album'), source = element('source');
+const cover = element('cover'), label = element('label'), disc = element('disc'), record = element('record');
+const arm = element('arm'), armShadow = element('arm-shadow');
+const timeline = element('timeline'), elapsedText = element('elapsed'), totalText = element('total'), progress = element('progress'), seek = element('seek');
+const controls = element('controls');
+const dust = [...scene.querySelectorAll<HTMLElement>('.dust i')].map((speck, index) => ({ speck, seconds: [24, 33, 41][index] ?? 30, offset: index * .31 }));
+const deskClock = new DeskClock(element('clock'), element('clock-time'), element('clock-date'));
+const rim = new RimVisualizer(element<HTMLCanvasElement>('rim'));
 
-declare global {
-  interface Window { chrome?: { webview?: { postMessage(message: unknown): void; addEventListener(type: 'message', listener: (event: MessageEvent) => void): void } } }
-}
+const DEGREES_PER_SECOND = 200; // 33⅓ rpm
+const AUDIO_TIMEOUT = 250;
+const PRINTED_SLEEVES = new Set(['minimal-modern', 'black-luxury', 'white-minimal', 'vintage-vinyl', 'artwork-adaptive', 'spotify-inspired']);
+const IDLE_TITLE = 'Play something to begin';
 
-const scene = document.querySelector<HTMLElement>('#scene')!;
-const title = document.querySelector<HTMLElement>('#title')!;
-const artist = document.querySelector<HTMLElement>('#artist')!;
-const album = document.querySelector<HTMLElement>('#album')!;
-const source = document.querySelector<HTMLElement>('#source')!;
-const cover = document.querySelector<HTMLElement>('#cover')!;
-const label = document.querySelector<HTMLElement>('#label')!;
-const dust = document.querySelector<HTMLElement>('#dust')!;
-let trackIdentity = '';
-let currentArtwork: string | null = null;
-let isPlaying = false;
-let mouseParallaxEnabled = true;
-let parallaxStrength = .25;
-let runtimePaused = false;
-let audioReactiveEnabled = false;
-let audioTarget = 0;
-let audioLevel = 0;
-let vinylSpeed = 1;
-let recordRotation = 0;
-let positionSeconds = 0;
-let durationSeconds = 0;
-let timelineAt = performance.now();
-let lastFrameAt = timelineAt;
-let artworkTransitionTimer: number | undefined;
-let trackTransitionTimer: number | undefined;
-const paletteCache = new Map<string, string>();
+const clock = new PlaybackClock();
+let settings: SettingsPayload | undefined;
+let playback: PlaybackPayload = { isPlaying: false, canPlayPause: false, canSkipNext: false, canSkipPrevious: false, canSeek: false };
+let host: Host;
+let hasTrack = false;
+let songKey: string | undefined;
+let artworkUrl: string | null = null;
+let artworkRequest = 0;
+let paused = false;
+let pointerParallax = { x: 0, y: 0 };
 
-function applyPointer(x: number, y: number): void {
-  if (!mouseParallaxEnabled || runtimePaused || scene.classList.contains('reduce-motion')) return;
-  scene.style.setProperty('--parallax-x', `${Math.max(-1, Math.min(1, x)) * 28 * parallaxStrength}px`);
-  scene.style.setProperty('--parallax-y', `${Math.max(-1, Math.min(1, y)) * 20 * parallaxStrength}px`);
-  scene.style.setProperty('--parallax-fg-x', `${Math.max(-1, Math.min(1, x)) * -8 * parallaxStrength}px`);
-  scene.style.setProperty('--parallax-fg-y', `${Math.max(-1, Math.min(1, y)) * -5 * parallaxStrength}px`);
-}
+let rotation = 0;
+let velocity = 0;
+let armAngle = REST_ANGLE;
+let armLift = 1;
+let changingUntil = 0;
+let bass = 0;
+let bassTarget = 0;
+let audioAt = -Infinity;
+let shownSecond = -1;
+let frameRequest = 0;
+let dustTime = 0;
+let dustDrawnAt = -Infinity;
+let lastFrame = 0;
 
-function normalized(value: string): string { return value.replace(/([a-z])([A-Z])/g, '$1-$2').replaceAll(' ', '-').toLowerCase(); }
+const reducedMotion = (): boolean => settings?.reduceMotion ?? false;
+const lowPower = (): boolean => settings?.lowPowerMode ?? false;
+const audioActive = (): boolean => Boolean(settings?.audioReactiveEnabled) && !reducedMotion() && !lowPower();
 
-function clamp(value: number, min: number, max: number): number { return Math.max(min, Math.min(max, value)); }
-
-function applyAudioLevel(level: number): void {
-  audioTarget = audioReactiveEnabled && Number.isFinite(level) ? clamp(level, 0, 1) : 0;
-}
-
-function renderAudioVisuals(): void {
-  const active = audioReactiveEnabled && !scene.classList.contains('reduce-motion') && !scene.classList.contains('low-power');
-  const target = active ? audioTarget : 0;
-  const smoothing = target > audioLevel ? .24 : .12;
-  audioLevel += (target - audioLevel) * smoothing;
-  if (Math.abs(audioLevel) < .001 && target === 0) audioLevel = 0;
-  const level = active ? audioLevel : 0;
-  scene.style.setProperty('--audio-level', String(level));
-  scene.style.setProperty('--audio-platter-scale', String(1 + level * .006));
-  scene.style.setProperty('--audio-platter-rotation', `${level * 1.2}deg`);
-  scene.style.setProperty('--audio-tonearm-angle', `${level * 1.8}deg`);
-  scene.style.setProperty('--audio-sheen-opacity', String(active ? .78 + level * .22 : 1));
-  scene.style.setProperty('--ambient-opacity-live', String(clamp(Number(scene.dataset.ambientIntensity ?? .6) + level * .4, 0, 1)));
-  scene.style.setProperty('--dust-opacity-live', String(clamp(Number(scene.dataset.dustIntensity ?? .35) + level * .3, 0, 1)));
-  scene.style.setProperty('--audio-glow-radius', `${10 + level * 28}px`);
-}
-
-function setArtwork(url: string | null, identity: string): void {
-  if (url === currentArtwork) return;
-  if (!url) {
-    currentArtwork = null;
-    cover.classList.add('fallback'); label.classList.add('fallback');
-    cover.style.removeProperty('background-image'); label.style.removeProperty('background-image');
-    return;
-  }
-  const preload = new Image();
-  preload.draggable = false;
-  preload.onload = () => {
-    if (trackIdentity !== identity) return;
-    const safeUrl = url.replaceAll('"', '%22');
-    scene.classList.add('artwork-changing');
-    cover.style.backgroundImage = `url("${safeUrl}")`; label.style.backgroundImage = `url("${safeUrl}")`;
-    cover.classList.remove('fallback'); label.classList.remove('fallback');
-    currentArtwork = url;
-    if (artworkTransitionTimer !== undefined) window.clearTimeout(artworkTransitionTimer);
-    artworkTransitionTimer = window.setTimeout(() => scene.classList.remove('artwork-changing'), 360);
-    applyPalette(preload, identity);
-  };
-  preload.src = url;
-}
-
-function applyPalette(image: HTMLImageElement, identity: string): void {
-  let color = paletteCache.get(identity);
-  if (!color) {
-    try {
-      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
-      const context = canvas.getContext('2d', { willReadFrequently: true })!;
-      context.drawImage(image, 0, 0, 1, 1);
-      const pixel = context.getImageData(0, 0, 1, 1).data;
-      color = `${pixel[0]}, ${pixel[1]}, ${pixel[2]}`;
-    } catch { color = '217, 145, 79'; }
-    paletteCache.set(identity, color);
-  }
-  scene.style.setProperty('--ambient-rgb', color);
-}
+// ---- Media ---------------------------------------------------------------
 
 function applyTrack(track: TrackPayload): void {
-  if (track.identity === trackIdentity) return;
-  trackIdentity = track.identity;
-  scene.classList.add('track-changing');
-  title.textContent = track.title || 'Play something to begin';
-  artist.textContent = track.artist || 'Your music will appear here';
-  album.textContent = track.album || '';
-  source.textContent = track.sourceApplication || 'WYNIL';
-  title.classList.toggle('long', title.textContent.length > 34);
-  setArtwork(track.artworkUrl, track.identity);
-  scene.classList.toggle('idle', !track.title || track.title === 'Play something to begin');
-  if (trackTransitionTimer !== undefined) window.clearTimeout(trackTransitionTimer);
-  trackTransitionTimer = window.setTimeout(() => scene.classList.remove('track-changing'), 420);
+  hasTrack = Boolean(track.title) && track.title !== IDLE_TITLE;
+  const changed = track.songKey !== songKey;
+  const firstTrack = songKey === undefined;
+  songKey = track.songKey;
+  scene.classList.toggle('idle', !hasTrack);
+  setText(title, hasTrack ? track.title : IDLE_TITLE);
+  setText(artist, hasTrack ? track.artist : 'Your music will appear here');
+  setText(album, track.album);
+  setText(source, track.sourceApplication || 'WYNIL');
+  title.classList.toggle('long', title.textContent!.length > 34);
+  const animate = changed && !firstTrack && hasTrack && !reducedMotion() && !paused;
+  if (animate) swapRecord();
+  void loadArtwork(track.artworkUrl ?? null, animate ? transition() * 500 : 0);
+  wake();
 }
 
-function applySettings(settings: SettingsPayload): void {
-  scene.dataset.desk = normalized(settings.deskMaterial);
-  scene.dataset.sleeve = normalized(settings.albumSleeveStyle);
-  scene.classList.toggle('grain-enabled', settings.filmGrainEnabled);
-  scene.classList.toggle('dust-enabled', settings.dustParticlesEnabled);
-  scene.classList.toggle('ambient-enabled', settings.artworkAmbientLightingEnabled);
-  scene.classList.toggle('show-info', settings.showSongInformation);
-  scene.classList.toggle('reduce-motion', settings.reduceMotion);
-  scene.classList.toggle('tonearm-enabled', settings.tonearmAnimation);
-  scene.classList.toggle('low-power', settings.lowPowerMode);
-  audioReactiveEnabled = settings.audioReactiveEnabled;
-  scene.classList.toggle('audio-reactive', audioReactiveEnabled);
-  scene.dataset.ambientIntensity = String(settings.ambientLightingIntensity);
-  scene.dataset.dustIntensity = String(settings.dustIntensity);
-  scene.style.setProperty('--ambient-opacity-live', String(settings.ambientLightingIntensity));
-  scene.style.setProperty('--dust-opacity-live', String(settings.dustIntensity));
-  if (!audioReactiveEnabled) audioTarget = 0;
-  mouseParallaxEnabled = settings.mouseParallaxEnabled;
-  parallaxStrength = settings.parallaxStrength;
-  scene.style.setProperty('--grain-opacity', String(settings.filmGrainIntensity * .45));
-  scene.style.setProperty('--dust-opacity', String(settings.dustIntensity));
-  scene.style.setProperty('--ambient-opacity', String(settings.ambientLightingIntensity));
-  vinylSpeed = Math.max(.25, settings.vinylSpeed);
-  scene.style.setProperty('--transition-duration', `${settings.transitionSeconds}s`);
-  if (!mouseParallaxEnabled) {
-    scene.style.setProperty('--parallax-x', '0px'); scene.style.setProperty('--parallax-y', '0px');
-    scene.style.setProperty('--parallax-fg-x', '0px'); scene.style.setProperty('--parallax-fg-y', '0px');
+function setText(target: HTMLElement, value: string): void { if (target.textContent !== value) target.textContent = value; }
+
+const transition = (): number => settings?.transitionSeconds ?? .8;
+
+/** Slides the old record under its sleeve and brings the new one out. */
+function swapRecord(): void {
+  const seconds = transition();
+  if (seconds <= 0) return;
+  changingUntil = performance.now() + seconds * 1000;
+  const side = settings?.mirrored ? 1 : -1;
+  const away = { transform: `translateX(${side * 92}%) rotate(${side * 38}deg) scale(.97)`, opacity: 0 };
+  disc.getAnimations().forEach((animation) => animation.cancel());
+  disc.animate([
+    { transform: 'none', opacity: 1, easing: 'cubic-bezier(.55,0,.85,.4)' },
+    { ...away, offset: .46 }, { ...away, offset: .54, easing: 'cubic-bezier(.15,.6,.3,1)' },
+    { transform: 'none', opacity: 1 }
+  ], { duration: seconds * 1000 });
+}
+
+async function loadArtwork(url: string | null, delay: number): Promise<void> {
+  const request = ++artworkRequest;
+  if (url === artworkUrl) return;
+  const image = url ? await preload(url) : null;
+  // Change the label while the record is hidden under the sleeve.
+  if (delay > 0) await new Promise((resolve) => window.setTimeout(resolve, delay));
+  if (request !== artworkRequest) return;
+  artworkUrl = image ? url : null;
+  const background = image ? `url(${JSON.stringify(image.src)})` : '';
+  for (const surface of [cover, label]) {
+    surface.style.backgroundImage = background;
+    surface.classList.toggle('fallback', !image);
+  }
+  if (!reducedMotion() && !paused) cover.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 360, easing: 'ease-out' });
+  applyPalette(image ? samplePalette(image) : DEFAULT_PALETTE);
+}
+
+async function preload(url: string): Promise<HTMLImageElement | null> {
+  const image = new Image();
+  image.crossOrigin = 'anonymous';
+  image.src = url;
+  try { await image.decode(); return image; } catch { return null; }
+}
+
+function samplePalette(image: HTMLImageElement): Palette {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 48;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    context.drawImage(image, 0, 0, 48, 48);
+    return extractPalette(context.getImageData(0, 0, 48, 48).data);
+  } catch { return DEFAULT_PALETTE; }
+}
+
+function applyPalette(palette: Palette): void {
+  scene.style.setProperty('--ambient-rgb', palette.ambient.join(', '));
+  scene.style.setProperty('--accent-rgb', palette.accent.join(', '));
+  rim.color = palette.accent;
+}
+
+function applyPlayback(next: PlaybackPayload): void {
+  playback = next;
+  clock.setPlaying(next.isPlaying, performance.now());
+  scene.classList.toggle('playing', next.isPlaying);
+  for (const [command, enabled] of [['toggle', next.canPlayPause], ['next', next.canSkipNext], ['previous', next.canSkipPrevious]] as const)
+    controls.querySelector<HTMLButtonElement>(`[data-command=${command}]`)!.disabled = !enabled;
+  wake();
+}
+
+function applyTimeline(position: number, duration: number): void {
+  clock.setTimeline(position, duration, performance.now());
+  shownSecond = -1;
+  wake();
+}
+
+// ---- Settings --------------------------------------------------------------
+
+function applySettings(next: SettingsPayload): void {
+  settings = next;
+  const desk = cssName(next.deskMaterial);
+  // Until an image is chosen, "custom" shows the default wood instead of an empty desk.
+  scene.dataset.desk = desk === 'custom-image' && !next.customDeskImageUrl ? 'warm-walnut' : desk;
+  scene.style.setProperty('--desk-image', next.customDeskImageUrl ? `url(${JSON.stringify(next.customDeskImageUrl)})` : 'none');
+  scene.dataset.sleeve = cssName(next.albumSleeveStyle);
+  scene.classList.toggle('printed-sleeve', PRINTED_SLEEVES.has(scene.dataset.sleeve));
+  scene.dataset.vinyl = cssName(next.vinylStyle);
+  scene.dataset.deck = cssName(next.deckFinish);
+  scene.dataset.light = cssName(next.lightMood);
+  scene.dataset.quality = cssName(next.quality);
+  const classes: Record<string, boolean> = {
+    'grain-enabled': next.filmGrainEnabled, 'dust-enabled': next.dustParticlesEnabled, 'ambient-enabled': next.artworkAmbientLightingEnabled,
+    'show-info': next.showSongInformation, 'reduce-motion': next.reduceMotion, 'mirrored': next.mirrored, 'low-power': next.lowPowerMode
+  };
+  for (const [name, enabled] of Object.entries(classes)) scene.classList.toggle(name, enabled);
+  scene.style.setProperty('--grain-opacity', String(next.filmGrainIntensity * .45));
+  scene.style.setProperty('--dust-opacity', String(next.dustIntensity));
+  scene.style.setProperty('--ambient-opacity', String(next.ambientLightingIntensity));
+  scene.style.setProperty('--scene-scale', String(next.sceneScale));
+  scene.style.setProperty('--scene-offset', `${next.sceneOffset}%`);
+  deskClock.update(next.showClock, next.locale);
+  scene.style.setProperty('--transition-duration', `${next.transitionSeconds}s`);
+  rim.enabled = audioActive() && next.audioVisualizerEnabled;
+  rim.pixelRatio = next.quality === 'High' ? Math.min(2, window.devicePixelRatio) : 1;
+  if (!audioActive()) bassTarget = 0;
+  renderParallax();
+  shownSecond = -1;
+  wake();
+}
+
+// ---- Pointer ----------------------------------------------------------------
+
+function movePointer(x: number, y: number): void {
+  pointerParallax = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) };
+  renderParallax();
+}
+
+function renderParallax(): void {
+  const strength = settings?.mouseParallaxEnabled && !reducedMotion() && !paused ? settings.parallaxStrength : 0;
+  scene.style.setProperty('--parallax-x', `${(pointerParallax.x * strength).toFixed(3)}px`);
+  scene.style.setProperty('--parallax-y', `${(pointerParallax.y * strength).toFixed(3)}px`);
+}
+
+/** The native host forwards positions, because Windows never delivers real mouse input behind the desktop icons. */
+function elementAtPointer(): Element | null {
+  return document.elementFromPoint((pointerParallax.x + 1) / 2 * window.innerWidth, (pointerParallax.y + 1) / 2 * window.innerHeight);
+}
+
+function updatePointerHover(): void {
+  const hovered = scene.classList.contains('interactive') ? elementAtPointer()?.closest('button:not(:disabled), .track') : null;
+  scene.querySelectorAll('.hovered').forEach((item) => { if (item !== hovered) item.classList.remove('hovered'); });
+  hovered?.classList.add('hovered');
+}
+
+function activate(target: Element | null | undefined, clientX: number): void {
+  const button = target?.closest<HTMLButtonElement>('[data-command]');
+  if (button && !button.disabled) host.send({ command: button.dataset.command } as Command);
+  else if (target?.closest('#seek') && playback.canSeek && clock.duration > 0) {
+    const bounds = seek.getBoundingClientRect();
+    host.send({ command: 'seek', seconds: clamp((clientX - bounds.left) / bounds.width, 0, 1) * clock.duration });
   }
 }
 
-function acceptMessage(message: NativeMessage): void {
-  if (!message || message.version !== 1) return;
-  if (message.type === 'media.track') applyTrack(message.payload as unknown as TrackPayload);
-  else if (message.type === 'media.playback') {
-    isPlaying = Boolean(message.payload?.isPlaying); timelineAt = performance.now(); lastFrameAt = timelineAt;
-    scene.classList.toggle('playing', isPlaying);
-  } else if (message.type === 'media.timeline') {
-    positionSeconds = Number(message.payload?.positionSeconds ?? 0);
-    durationSeconds = Number(message.payload?.durationSeconds ?? 0);
-    timelineAt = performance.now();
-    lastFrameAt = timelineAt;
-  } else if (message.type === 'audio.level') {
-    applyAudioLevel(Number(message.payload?.level ?? 0));
-  } else if (message.type === 'settings.update') {
-    try {
-      applySettings(message.payload as unknown as SettingsPayload);
-      window.chrome?.webview?.postMessage({ version: 1, type: 'settings.applied', requestId: message.requestId, success: true });
-    } catch {
-      window.chrome?.webview?.postMessage({ version: 1, type: 'settings.applied', requestId: message.requestId, success: false });
+// ---- Frame loop ----------------------------------------------------------------
+
+/** Moves a value toward its target independently of the frame rate. */
+const approach = (value: number, target: number, rate: number, elapsed: number): number => {
+  const next = value + (target - value) * (1 - Math.exp(-rate * elapsed));
+  return Math.abs(target - next) < .002 ? target : next;
+};
+
+function wake(): void {
+  if (paused || frameRequest) return;
+  lastFrame = performance.now();
+  frameRequest = requestAnimationFrame(frame);
+}
+
+function frame(now: number): void {
+  frameRequest = requestAnimationFrame(frame);
+  const limit = lowPower() ? 30 : settings?.targetFps ?? 60;
+  // Half a frame of tolerance keeps a 60 fps target at 60 on a 60 Hz display.
+  if (now - lastFrame < 1000 / limit - 4) return;
+  const elapsed = clamp((now - lastFrame) / 1000, 0, .1);
+  lastFrame = now;
+  if (!advance(now, elapsed)) { cancelAnimationFrame(frameRequest); frameRequest = 0; }
+}
+
+/** Draws one frame and reports whether anything is still moving; a silent desk costs no frames at all. */
+function advance(now: number, elapsed: number): boolean {
+  const spinning = clock.playing && hasTrack && !reducedMotion();
+  // A heavy platter: quick to start, slow to stop.
+  velocity = approach(velocity, spinning ? DEGREES_PER_SECOND * (settings?.vinylSpeed ?? 1) : 0, spinning ? 2.2 : 1.4, elapsed);
+  if (velocity < .5 && !spinning) velocity = 0;
+  if (velocity > 0) {
+    rotation = (rotation + velocity * elapsed) % 360;
+    record.style.transform = `rotate(${rotation.toFixed(2)}deg)`;
+  }
+
+  if (now - audioAt > AUDIO_TIMEOUT) { bassTarget = 0; rim.setTargets([]); }
+  const previousBass = bass;
+  bass = approach(bass, audioActive() ? bassTarget : 0, bassTarget > bass ? 22 : 6, elapsed);
+  if (bass !== previousBass) scene.style.setProperty('--bass', bass.toFixed(3));
+  const visualizing = rim.render(elapsed);
+
+  if (spinning && settings?.dustParticlesEnabled && !lowPower()) driftDust(elapsed);
+  const armMoving = moveArm(now, elapsed);
+  const second = Math.floor(clock.seconds(now));
+  if (second !== shownSecond) { shownSecond = second; renderTimeline(now); }
+  return velocity > 0 || visualizing || bass > 0 || armMoving || clock.playing || now < changingUntil;
+}
+
+function driftDust(elapsed: number): void {
+  dustTime += elapsed;
+  // Dust spans the whole screen, so each step recomposites everything, at triple the cost of the record alone.
+  // It moves a few pixels per second; twelve steps look the same as sixty.
+  if (dustTime - dustDrawnAt < 1 / 12) return;
+  dustDrawnAt = dustTime;
+  for (const { speck, seconds, offset } of dust) {
+    const swing = .5 - .5 * Math.cos(Math.PI * (dustTime / seconds + offset));
+    speck.style.transform = `translate3d(${(swing * 60 - 12).toFixed(2)}px, ${(22 - swing * 86).toFixed(2)}px, 0)`;
+  }
+}
+
+function moveArm(now: number, elapsed: number): boolean {
+  const animated = settings?.tonearmAnimation ?? true;
+  const changing = now < changingUntil;
+  const onRecord = hasTrack && (clock.playing || clock.progress(now) > 0) && !changing;
+  const target = !animated ? angleForProgress(0) : onRecord ? angleForProgress(clock.progress(now)) : REST_ANGLE;
+  const immediate = reducedMotion();
+  const next = immediate ? target : approach(armAngle, target, 3.2, elapsed);
+  // The needle touches down only after the arm has arrived above its groove.
+  const lowered = (!animated || (onRecord && clock.playing)) && Math.abs(target - next) < .6;
+  const lift = immediate ? Number(!lowered) : approach(armLift, lowered ? 0 : 1, 6, elapsed);
+  const tremble = lowered && bass > 0 ? bass * .12 : 0;
+  if (next !== armAngle || lift !== armLift || tremble > 0 || lastFrame === now) {
+    const angle = (next + tremble).toFixed(3);
+    arm.style.transform = `translateY(${(-.5 * lift).toFixed(3)}%) rotate(${angle}deg)`;
+    armShadow.style.transform = `translate(${(.35 + .9 * lift).toFixed(3)}%, ${(.6 + 1.5 * lift).toFixed(3)}%) rotate(${angle}deg)`;
+  }
+  const moving = next !== armAngle || lift !== armLift;
+  armAngle = next; armLift = lift;
+  return moving;
+}
+
+function renderTimeline(now: number): void {
+  const visible = hasTrack && clock.duration > 0 && (settings?.showPlaybackProgress ?? true);
+  timeline.hidden = !visible;
+  if (!visible) return;
+  setText(elapsedText, formatTime(clock.seconds(now)));
+  setText(totalText, formatTime(clock.duration));
+  progress.style.transform = `scaleX(${clock.progress(now).toFixed(4)})`;
+}
+
+// ---- Messages --------------------------------------------------------------------
+
+function accept(message: SceneMessage): void {
+  if (message?.version !== 1) return;
+  switch (message.type) {
+    case 'media.track': applyTrack(message.payload); break;
+    case 'media.playback': applyPlayback(message.payload); break;
+    case 'media.timeline': applyTimeline(message.payload.positionSeconds, message.payload.durationSeconds); break;
+    case 'audio.level':
+      if (!audioActive()) break;
+      audioAt = performance.now();
+      bassTarget = clamp(Number(message.payload.bass) || 0, 0, 1);
+      rim.setTargets(message.payload.bands ?? []);
+      wake();
+      break;
+    case 'settings.update': {
+      let success = true;
+      try { applySettings(message.payload); } catch (error) { success = false; console.error(error); }
+      if (message.requestId) host.acknowledge(message.requestId, success);
+      break;
     }
-  } else if (message.type === 'interaction.update') scene.classList.toggle('interactive', Boolean(message.payload?.enabled));
-  else if (message.type === 'runtime.pause') {
-    runtimePaused = Boolean(message.payload?.paused);
-    scene.classList.toggle('runtime-paused', runtimePaused);
-  } else if (message.type === 'pointer.update') {
-    applyPointer(Number(message.payload?.x ?? 0), Number(message.payload?.y ?? 0));
+    case 'interaction.update':
+      scene.classList.toggle('interactive', message.payload.enabled);
+      updatePointerHover();
+      break;
+    case 'runtime.pause':
+      paused = message.payload.paused;
+      scene.classList.toggle('runtime-paused', paused);
+      if (paused) { cancelAnimationFrame(frameRequest); frameRequest = 0; } else { renderParallax(); wake(); }
+      break;
+    case 'pointer.update':
+      movePointer(message.payload.x, message.payload.y);
+      if (scene.classList.contains('interactive')) updatePointerHover();
+      break;
+    case 'pointer.click': activate(elementAtPointer(), (pointerParallax.x + 1) / 2 * window.innerWidth); break;
   }
 }
 
-window.chrome?.webview?.addEventListener('message', (event: MessageEvent<NativeMessage>) => acceptMessage(event.data));
-
-if (!window.chrome?.webview) {
-  const token = new URLSearchParams(location.search).get('token');
-  if (token && /^[a-f0-9]{64}$/.test(token)) {
-    const socket = new WebSocket(`ws://127.0.0.1:17842/wynil/?role=viewer&token=${encodeURIComponent(token)}`);
-    socket.onmessage = (event) => { try { acceptMessage(JSON.parse(String(event.data)) as NativeMessage); } catch { /* local payload rejected */ } };
-  }
-}
-
-document.querySelectorAll<HTMLButtonElement>('[data-command]').forEach((button) => button.addEventListener('click', () =>
-  window.chrome?.webview?.postMessage({ version: 1, type: 'command', command: button.dataset.command })));
-
-window.addEventListener('mousemove', (event) => {
-  const x = (event.clientX / window.innerWidth - .5) * 2;
-  const y = (event.clientY / window.innerHeight - .5) * 2;
-  applyPointer(x, y);
-}, { passive: true });
-
-for (let index = 0; index < 24; index++) {
-  const particle = document.createElement('i');
-  particle.style.setProperty('--x', `${(index * 43) % 100}%`);
-  particle.style.setProperty('--y', `${(index * 71) % 100}%`);
-  particle.style.setProperty('--delay', `${-(index % 9)}s`);
-  dust.append(particle);
-}
-
-function updateTimeline(now: number): void {
-  if (runtimePaused) {
-    lastFrameAt = now;
-    window.setTimeout(() => requestAnimationFrame(updateTimeline), 250);
-    return;
-  }
-  const elapsedMilliseconds = clamp(now - lastFrameAt, 0, 100);
-  lastFrameAt = now;
-  if (isPlaying) recordRotation += elapsedMilliseconds * .2 * vinylSpeed;
-  scene.style.setProperty('--record-rotation', `${recordRotation % 360}deg`);
-  renderAudioVisuals();
-  const value = Math.min(durationSeconds, positionSeconds + (isPlaying ? (now - timelineAt) / 1000 : 0));
-  scene.style.setProperty('--progress', durationSeconds > 0 ? String(value / durationSeconds) : '0');
-  requestAnimationFrame(updateTimeline);
-}
-requestAnimationFrame(updateTimeline);
-
-(['selectstart', 'dragstart', 'contextmenu', 'drop', 'dragover'] as const).forEach((name) =>
-  document.addEventListener(name, (event) => event.preventDefault()));
+host = connect(accept);
+if (host.receivesMouse) scene.classList.add('interactive');
+scene.addEventListener('click', (event) => { if (host.receivesMouse) activate(event.target as Element, event.clientX); });
+window.addEventListener('mousemove', (event) => movePointer((event.clientX / window.innerWidth - .5) * 2, (event.clientY / window.innerHeight - .5) * 2), { passive: true });
+for (const name of ['selectstart', 'dragstart', 'contextmenu', 'drop', 'dragover']) document.addEventListener(name, (event) => event.preventDefault());
 document.addEventListener('wheel', (event) => { if (event.ctrlKey) event.preventDefault(); }, { passive: false });
-document.addEventListener('keydown', (event) => { if (event.key === 'Tab' || (event.ctrlKey && ['+', '-', '0'].includes(event.key))) event.preventDefault(); });
-
-window.chrome?.webview?.postMessage({ version: 1, type: 'ready' });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+wake();
+host.ready();
